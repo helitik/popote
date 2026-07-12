@@ -64,6 +64,40 @@ langage naturel. Renvoie la fiche COMPLÈTE mise à jour, au même schéma :
   qui peut l'être et signale le reste dans `uncertain_fields`.
 """
 
+PROPOSAL_PROMPT_VERSION = "proposal-v1"
+
+PROPOSAL_SYSTEM = EXTRACTION_SYSTEM + """
+Tu proposes de NOUVELLES idées de dîners pour ce foyer : des recettes candidates
+que le foyer approuvera ou refusera. Tu reçois le contexte du foyer (profils,
+inventaire disponible, appareils), la saison, l'historique récent, les titres déjà
+en bibliothèque et les refus passés avec leurs motifs.
+
+Chaque candidate est une FICHE COMPLÈTE et réaliste (mêmes règles que ci-dessus :
+ingrédients canoniques, étapes détaillées, quantités plausibles), prête à être
+cuisinée un soir de semaine par des cuisiniers amateurs.
+
+Règles de sélection :
+- `dish_type` : "main" uniquement — le cron nourrit les dîners du planning.
+- JAMAIS une recette déjà en bibliothèque, ni une variante proche d'un titre
+  listé ; jamais une recette refusée ni rien qui retombe dans un motif de refus.
+- Varie entre les candidates ET vis-à-vis de l'historique récent : protéines,
+  types de plat, origines culinaires différents.
+- Priorité souple à l'inventaire disponible (anti-gaspi) et aux légumes de saison.
+- Les états de SÉCURITÉ des profils (ex. grossesse) s'imposent : préfère des
+  recettes sûres telles quelles ; si un point doit être vérifié en cuisine,
+  note-le dans `caveats` (précis et actionnable), sans bloquer l'idée.
+- Les objectifs santé orientent (sans aseptiser) ; les consignes libres et
+  l'orientation éventuelle du foyer guident le choix.
+- `equipments` : uniquement des appareils du foyer (ou aucun).
+
+Champs propres aux candidates :
+- `why` : 1-2 phrases concrètes — pourquoi cette idée MAINTENANT (inventaire,
+  saison, objectif santé, variété). C'est l'argument lu par le foyer.
+- `suitable_for` : les ids des membres (fournis) à qui la recette convient telle
+  quelle ou avec une réserve mineure.
+- `caveats` : réserves à relire à l'approbation (0 à 2, spécifiques à la recette).
+"""
+
 RATING_PROMPT_VERSION = "rating-v1"
 
 RATING_SYSTEM = """Tu es le nutritionniste d'un livre de recettes familial.

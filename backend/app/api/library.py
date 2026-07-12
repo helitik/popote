@@ -47,6 +47,7 @@ from app.llm.prompts import (
 from app.schemas.extraction import RecipeExtraction
 from app.services.adapter import AdaptResolution, resolve_adaptation
 from app.services.pipeline import enqueue_recipe_pipeline, load_members
+from app.services.proposals import enqueue_proposals
 from app.services.recipe_write import (
     apply_extraction,
     create_recipe_from_extraction,
@@ -472,8 +473,27 @@ class IdeaCard(BaseModel):
     id: int
     title: str
     dish_type: str
-    origin: str  # distingue visuellement `brief` des futures `ai_suggested`
+    origin: str  # distingue visuellement `brief` des candidates `ai_suggested`
     created_at: dt.datetime
+    # Candidates du cron uniquement (proposal_meta) : le « pourquoi » et à qui
+    # ça convient, la matière de la relecture humaine.
+    why: str | None = None
+    suitable_for: list[int] = Field(default_factory=list)
+    caveats: list[str] = Field(default_factory=list)
+
+
+def _idea_card(r: Recipe) -> IdeaCard:
+    meta = r.proposal_meta or {}
+    return IdeaCard(
+        id=r.id,
+        title=r.title,
+        dish_type=r.dish_type.value,
+        origin=r.origin.value,
+        created_at=r.created_at,
+        why=meta.get("why"),
+        suitable_for=meta.get("suitable_for") or [],
+        caveats=meta.get("caveats") or [],
+    )
 
 
 @router.get("/ideas", response_model=list[IdeaCard])
@@ -484,16 +504,24 @@ def list_ideas(db: Session = Depends(get_db)):
         .where(Recipe.status == RecipeStatus.proposed)
         .order_by(Recipe.created_at.desc(), Recipe.id.desc())
     ).all()
-    return [
-        IdeaCard(
-            id=r.id,
-            title=r.title,
-            dish_type=r.dish_type.value,
-            origin=r.origin.value,
-            created_at=r.created_at,
-        )
-        for r in rows
-    ]
+    return [_idea_card(r) for r in rows]
+
+
+class GenerateIdeasIn(BaseModel):
+    orientation: str | None = Field(default=None, max_length=500)
+
+
+class GenerateIdeasOut(BaseModel):
+    job_id: int
+
+
+@router.post("/ideas/generate", response_model=GenerateIdeasOut, status_code=202)
+def generate_ideas(payload: GenerateIdeasIn | None = None):
+    """« ✨ Demander d'autres idées » : même fournée que le cron hebdo, en job de
+    fond, avec une orientation optionnelle du foyer. Suivi via /api/admin/jobs."""
+    orientation = (payload.orientation if payload else None) or None
+    job = enqueue_proposals(orientation=orientation)
+    return GenerateIdeasOut(job_id=job.id)
 
 
 class ApproveIn(BaseModel):

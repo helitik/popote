@@ -9,6 +9,8 @@ os.environ.setdefault("LITELLM_BASE_URL", "http://litellm.test")
 os.environ.setdefault("LITELLM_API_KEY", "test-key")
 os.environ.setdefault("LITELLM_MODEL_TEXT", "test/text")
 os.environ.setdefault("LITELLM_MODEL_IMAGE", "test/image")
+os.environ.setdefault("LITELLM_MODEL_EMBEDDING", "test/embedding")
+os.environ.setdefault("POPOTE_SCHEDULER_ENABLED", "0")
 
 import pytest
 import sqlalchemy as sa
@@ -54,8 +56,15 @@ def stub_background_jobs(monkeypatch):
         calls["regen"].append(reason)
         return _FakeJob()
 
+    calls["proposals"] = []
+
+    def fake_proposals(**kwargs) -> _FakeJob:
+        calls["proposals"].append(kwargs)
+        return _FakeJob()
+
     monkeypatch.setattr("app.api.library.enqueue_recipe_pipeline", fake_pipeline)
     monkeypatch.setattr("app.api.members.enqueue_library_regen", fake_regen)
+    monkeypatch.setattr("app.api.library.enqueue_proposals", fake_proposals)
     return calls
 
 
