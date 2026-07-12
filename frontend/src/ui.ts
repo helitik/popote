@@ -147,10 +147,10 @@ export function formatQuantity(quantity: number | null, unit: string): string {
   return u ? `${q} ${u}` : q;
 }
 
-/** Le libellé source embarque souvent déjà la quantité (« 2 gousses d'ail… ») :
-    dans ce cas la colonne de droite reste vide. */
+/** Colonne quantité du détail : vide si pas de quantité normalisée, ou si le
+    libellé source l'embarque déjà (« 2 gousses d'ail… »). */
 export function quantityColumn(originalLabel: string, quantity: number | null, unit: string): string {
-  if (quantity != null && /^\s*[0-9¼½¾]/.test(originalLabel)) return '';
+  if (quantity == null || /^\s*[0-9¼½¾]/.test(originalLabel)) return '';
   return formatQuantity(quantity, unit);
 }
 
