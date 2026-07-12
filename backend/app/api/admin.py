@@ -1,4 +1,4 @@
-"""Admin : test LLM de bout en bout + lecture du journal `ai_call_log` (gate 1)."""
+"""Admin : test LLM de bout en bout, journal `ai_call_log`, suivi des jobs."""
 
 import base64
 import datetime as dt
@@ -14,6 +14,7 @@ from app.db.models import AiCallLog, AiFunction
 from app.llm.client import LlmClient
 from app.llm.prompts import EXTRACTION_PROMPT_VERSION, EXTRACTION_SYSTEM
 from app.schemas.extraction import RecipeExtraction
+from app.services.jobs import runner
 
 router = APIRouter(tags=["admin"])
 
@@ -53,6 +54,25 @@ def list_ai_calls(limit: int = Query(default=20, ge=1, le=100), db: Session = De
         )
         for r in rows
     ]
+
+
+class JobOut(BaseModel):
+    id: int
+    kind: str
+    label: str
+    status: str
+    done: int
+    total: int
+    errors: list[str]
+    created_at: dt.datetime
+    started_at: dt.datetime | None
+    finished_at: dt.datetime | None
+
+
+@router.get("/admin/jobs", response_model=list[JobOut])
+def list_jobs():
+    """Jobs in-process (pipeline recette, régénération batch) — plus récents d'abord."""
+    return [JobOut(**vars(j)) for j in runner.jobs()]
 
 
 @router.post("/admin/llm-test")

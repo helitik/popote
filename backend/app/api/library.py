@@ -18,6 +18,8 @@ from app.db.base import get_db
 from app.db.models import (
     DishType,
     Ingredient,
+    Rating,
+    RatingCriterion,
     Recipe,
     RecipeEquipment,
     RecipeIngredient,
@@ -153,7 +155,19 @@ class RecipeDetail(RecipeCard):
     ratings: list[RatingOut]
 
 
-def _card(recipe: Recipe) -> RecipeCard:
+def _equilibre_map(db: Session, recipe_ids: list[int]) -> dict[int, str]:
+    """Note A–E du critère `equilibre` par recette (résumé affiché sur les cartes)."""
+    if not recipe_ids:
+        return {}
+    rows = db.execute(
+        select(Rating.recipe_id, Rating.value)
+        .join(RatingCriterion, Rating.criterion_id == RatingCriterion.id)
+        .where(RatingCriterion.key == "equilibre", Rating.recipe_id.in_(recipe_ids))
+    )
+    return {recipe_id: value for recipe_id, value in rows}
+
+
+def _card(recipe: Recipe, equilibre: str | None = None) -> RecipeCard:
     primary = next((p for p in recipe.photos if p.is_primary), None) or (
         recipe.photos[0] if recipe.photos else None
     )
@@ -179,7 +193,7 @@ def _card(recipe: Recipe) -> RecipeCard:
             )
             for a in recipe.adaptations
         ],
-        equilibre=None,
+        equilibre=equilibre,
     )
 
 
@@ -229,8 +243,9 @@ def list_recipes(
     counts: dict[DishType, int] = {row[0]: row[1] for row in count_rows}
     counts_by_type = {t.value: counts.get(t, 0) for t in DishType}
 
+    equilibres = _equilibre_map(db, [r.id for r in rows])
     return RecipeListOut(
-        items=[_card(r) for r in rows],
+        items=[_card(r, equilibres.get(r.id)) for r in rows],
         total=total,
         page=page,
         pages=pages,
@@ -258,8 +273,6 @@ def _load_recipe(db: Session, recipe_id: int) -> Recipe:
 
 @router.get("/recipes/{recipe_id}", response_model=RecipeDetail)
 def get_recipe(recipe_id: int, db: Session = Depends(get_db)):
-    from app.db.models import Rating, RatingCriterion  # évite le cycle en tête de module
-
     recipe = _load_recipe(db, recipe_id)
     ratings = db.execute(
         select(Rating, RatingCriterion)
@@ -267,7 +280,8 @@ def get_recipe(recipe_id: int, db: Session = Depends(get_db)):
         .where(Rating.recipe_id == recipe.id)
         .order_by(RatingCriterion.id)
     ).all()
-    card = _card(recipe)
+    equilibre = next((r.value for r, c in ratings if c.key == "equilibre"), None)
+    card = _card(recipe, equilibre)
     return RecipeDetail(
         **card.model_dump(),
         description=recipe.description,
@@ -335,7 +349,7 @@ def patch_recipe(recipe_id: int, payload: RecipePatch, db: Session = Depends(get
     recipe = _load_recipe(db, recipe_id)
     if payload.batch_friendly is not None:
         recipe.batch_friendly = payload.batch_friendly
-    return _card(recipe)
+    return _card(recipe, _equilibre_map(db, [recipe.id]).get(recipe.id))
 
 
 # ── Photos ───────────────────────────────────────────────────────────────────
