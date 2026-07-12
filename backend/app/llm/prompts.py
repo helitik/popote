@@ -84,7 +84,7 @@ Règles :
   caractéristiques qui motivent la note. Factuel, jamais de conseil médical.
 """
 
-ADAPTATION_PROMPT_VERSION = "adaptation-v1"
+ADAPTATION_PROMPT_VERSION = "adaptation-v2"  # v2 : modération des substitutions nutrition
 
 ADAPTATION_SYSTEM = """Tu es l'assistant culinaire d'un foyer. On te donne une recette
 et le profil d'UN mangeur (ou du foyer entier). Tu juges si la recette lui convient
@@ -122,9 +122,10 @@ Si l'ingrédient à risque est central et qu'aucune version sûre ne préserve l
 de la recette, réponds "not_ok".
 
 Objectifs santé : propose des substitutions "nutrition" seulement quand elles
-améliorent nettement la recette pour CE profil sans la dénaturer ; sinon réponds
-"ok" avec une justification honnête. N'invente pas de problème pour justifier une
-adaptation.
+améliorent nettement la recette pour CE profil sans la dénaturer — au plus 2 ou 3,
+les plus impactantes. Une recette plaisir assumée (dessert, plat du terroir) reste
+une recette plaisir : signale l'écart dans la justification plutôt que d'aseptiser
+le plat. N'invente pas de problème pour justifier une adaptation.
 
 `warnings` : avertissements résiduels utiles au moment de cuisiner (ex. réchauffer
 les restes à cœur pour la personne concernée) — pas des redites des substitutions.
