@@ -91,25 +91,33 @@ export function ChangeMealModal({ meal, dayLabel, onClose, onChanged }: Props) {
     };
   }, [meal.id]);
 
-  // Bibliothèque des plats (dépliée à la demande) — seuls les plats alimentent le planning.
+  // Bibliothèque (dépliée à la demande) — un dîner ne peut être qu'un plat ;
+  // un tup dédié accepte aussi les entrées (salades…), comme côté serveur.
   useEffect(() => {
     if (!browseOpen) return;
     let cancelled = false;
     setLibraryError(false);
-    api
-      .listRecipes({ dish_type: 'main', q: debouncedQuery || undefined, page: 1, page_size: 50 })
-      .then((res) => {
+    const types: DishType[] = isMidi ? ['main', 'starter'] : ['main'];
+    Promise.all(
+      types.map((t) =>
+        api.listRecipes({ dish_type: t, q: debouncedQuery || undefined, page: 1, page_size: 50 }),
+      ),
+    )
+      .then((responses) => {
         if (cancelled) return;
         setLibrary(
-          res.items.map((r) => ({
-            id: r.id,
-            title: r.title,
-            dish_type: r.dish_type,
-            batch_friendly: r.batch_friendly,
-            total_time_min: (r.prep_time_min ?? 0) + (r.cook_time_min ?? 0) || null,
-            photo_url: r.photo_url,
-            tags: r.tags,
-          })),
+          responses
+            .flatMap((res) => res.items)
+            .sort((a, b) => a.title.localeCompare(b.title, 'fr'))
+            .map((r) => ({
+              id: r.id,
+              title: r.title,
+              dish_type: r.dish_type,
+              batch_friendly: r.batch_friendly,
+              total_time_min: (r.prep_time_min ?? 0) + (r.cook_time_min ?? 0) || null,
+              photo_url: r.photo_url,
+              tags: r.tags,
+            })),
         );
       })
       .catch(() => {
@@ -121,7 +129,7 @@ export function ChangeMealModal({ meal, dayLabel, onClose, onChanged }: Props) {
     return () => {
       cancelled = true;
     };
-  }, [browseOpen, debouncedQuery]);
+  }, [browseOpen, debouncedQuery, isMidi]);
 
   const choose = (recipeId: number) => {
     setBusy(true);
@@ -142,7 +150,10 @@ export function ChangeMealModal({ meal, dayLabel, onClose, onChanged }: Props) {
     <Modal title={`Modifier le ${isMidi ? 'midi' : 'dîner'} de ${dayLabel}`} onClose={onClose}>
       <p className="hint">
         Popote propose des plats qui respectent les mêmes contraintes (profils, équilibre de la
-        semaine, stocks). Choisis-en un — le déjeuner du lendemain se recale tout seul.
+        semaine, stocks).{' '}
+        {isMidi
+          ? 'Choisis le tup du midi — froid ou vite réchauffé, c’est parfait.'
+          : 'Choisis-en un — le déjeuner du lendemain se recale (si le nouveau plat ne laisse pas de restes, une ligne « Tup à choisir » apparaît demain midi).'}
       </p>
 
       {suggestions == null && (
@@ -189,7 +200,16 @@ export function ChangeMealModal({ meal, dayLabel, onClose, onChanged }: Props) {
             />
           </div>
           <p className="hint" style={{ margin: '0 0 2px' }}>
-            Seuls les <b>plats</b> alimentent le planning (pas les entrées, desserts ni gâteaux).
+            {isMidi ? (
+              <>
+                Un tup peut être un <b>plat</b> ou une <b>entrée</b> (salade…) — jamais un dessert.
+              </>
+            ) : (
+              <>
+                Seuls les <b>plats</b> alimentent le planning (pas les entrées, desserts ni
+                gâteaux).
+              </>
+            )}
           </p>
           <div className="grid" style={{ gap: 9, maxHeight: 340, overflow: 'auto' }}>
             {library == null && (
