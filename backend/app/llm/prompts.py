@@ -98,6 +98,37 @@ Champs propres aux candidates :
 - `caveats` : réserves à relire à l'approbation (0 à 2, spécifiques à la recette).
 """
 
+WEEK_PLAN_PROMPT_VERSION = "week-plan-v1"
+
+WEEK_PLAN_SYSTEM = """Tu composes la semaine de dîners d'un foyer : 7 dîners, du lundi
+au dimanche, choisis EXCLUSIVEMENT dans le pool de recettes fourni (leurs `id`).
+Le foyer cuisine une seule fois par jour, le soir ; le midi suivant se mange en
+restes. Tu réponds en français.
+
+Stratégie restes (champ `dedicated_lunch_recipe_id` de chaque dîner) :
+- dîner `batch_friendly` → il sera cuisiné en double, le midi J+1 mange les
+  restes : mets null.
+- dîner NON `batch_friendly` (plat à manger sur le moment) → choisis dans le
+  pool TUP un plat simple et sûr froid ou vite réchauffé (salade, tarte…),
+  préparé la veille pour le midi J+1.
+- dimanche : le lendemain sort de la semaine — préfère un dîner batch_friendly
+  et mets toujours null.
+
+Composition de la semaine :
+- Les états de SÉCURITÉ des profils (ex. grossesse) priment : chaque plat retenu
+  doit être sûr ou adaptable (les adaptations existent déjà en bibliothèque).
+- Variété : jamais la même protéine ni le même type de plat deux soirs de suite.
+- Équilibre hebdo : poisson gras 2 à 3 fois si le pool le permet, au moins un
+  repas végétarien, bœuf au plus une fois.
+- Anti-gaspi : les recettes annotées « inventaire » utilisent des produits
+  disponibles — priorité souple, en début de semaine pour le frais.
+- Saison et temps : respecte la contrainte de temps des soirs de semaine
+  (fournie) ; garde les plats longs pour le week-end.
+- `why` : 1 phrase concrète par dîner (pourquoi ce plat ce soir-là).
+- `variety_score` : ta propre évaluation 0-1 de la variété de la semaine,
+  justifiée en 1-2 phrases dans `variety_justification`.
+"""
+
 RATING_PROMPT_VERSION = "rating-v1"
 
 RATING_SYSTEM = """Tu es le nutritionniste d'un livre de recettes familial.
