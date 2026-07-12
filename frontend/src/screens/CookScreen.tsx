@@ -116,6 +116,9 @@ export function CookScreen({ resolution, loading, onServings, onBack, onExit }: 
   const done = doneSteps.size;
   const pct = total > 0 ? Math.round((done / total) * 100) : 0;
   const names = resolution.member_verdicts.map((v) => v.name).join(' · ') || 'le foyer';
+  // Sans portions de base, le prorata est impossible : on n'affiche ni le
+  // nombre de portions ni le stepper (les quantités ne bougeraient pas).
+  const scalable = resolution.base_servings != null;
 
   // Ingrédients : groupes (group_label) rendus en sous-titres, comme la fiche.
   const ingredientRows: ReactNode[] = [];
@@ -171,7 +174,8 @@ export function CookScreen({ resolution, loading, onServings, onBack, onExit }: 
           <div className="eyebrow">👨‍🍳 Mode cuisine · pas à pas</div>
           <h1>{resolution.title}</h1>
           <p className="sub">
-            Adaptée pour {names} · {plural(resolution.servings, 'portion')} — coche au fur et à
+            Adaptée pour {names}
+            {scalable && <> · {plural(resolution.servings, 'portion')}</>} — coche au fur et à
             mesure.
           </p>
         </div>
@@ -193,34 +197,39 @@ export function CookScreen({ resolution, loading, onServings, onBack, onExit }: 
         <div className="card" style={{ padding: 18, alignSelf: 'start' }}>
           <div className="row between" style={{ marginBottom: 12, gap: 8 }}>
             <h3 style={{ fontSize: 15 }}>
-              🧺 Ingrédients{' '}
-              <span className="faint" style={{ fontWeight: 400, fontSize: 13 }}>
-                · {plural(resolution.servings, 'portion')}
-              </span>
-            </h3>
-            <div className="portions">
-              {loading && (
-                <span
-                  className="spinner"
-                  style={{ width: 14, height: 14, borderWidth: 2, marginRight: 4 }}
-                  aria-label="Quantités en cours d'ajustement"
-                />
+              🧺 Ingrédients
+              {scalable && (
+                <span className="faint" style={{ fontWeight: 400, fontSize: 13 }}>
+                  {' '}
+                  · {plural(resolution.servings, 'portion')}
+                </span>
               )}
-              <button
-                aria-label="Une portion de moins"
-                disabled={resolution.servings <= 1}
-                onClick={() => onServings(resolution.servings - 1)}
-              >
-                −
-              </button>
-              <button
-                aria-label="Une portion de plus"
-                disabled={resolution.servings >= 8}
-                onClick={() => onServings(resolution.servings + 1)}
-              >
-                +
-              </button>
-            </div>
+            </h3>
+            {scalable && (
+              <div className="portions">
+                {loading && (
+                  <span
+                    className="spinner"
+                    style={{ width: 14, height: 14, borderWidth: 2, marginRight: 4 }}
+                    aria-label="Quantités en cours d'ajustement"
+                  />
+                )}
+                <button
+                  aria-label="Une portion de moins"
+                  disabled={resolution.servings <= 1}
+                  onClick={() => onServings(resolution.servings - 1)}
+                >
+                  −
+                </button>
+                <button
+                  aria-label="Une portion de plus"
+                  disabled={resolution.servings >= 8}
+                  onClick={() => onServings(resolution.servings + 1)}
+                >
+                  +
+                </button>
+              </div>
+            )}
           </div>
           {ingredientRows.length > 0 ? (
             ingredientRows

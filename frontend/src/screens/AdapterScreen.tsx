@@ -248,16 +248,20 @@ export function AdapterScreen({ recipeId, title, members, initial, onBack, onCoo
                 aria-label="Adaptation en cours"
               />
             )}
-            <span className="faint" style={{ fontSize: 12, marginRight: 4 }}>
-              Portions
-            </span>
-            <button aria-label="Moins" onClick={() => setServings((s) => Math.max(1, s - 1))}>
-              −
-            </button>
-            <span className="val">{servings}</span>
-            <button aria-label="Plus" onClick={() => setServings((s) => Math.min(8, s + 1))}>
-              +
-            </button>
+            {res != null && res.base_servings != null && (
+              <>
+                <span className="faint" style={{ fontSize: 12, marginRight: 4 }}>
+                  Portions
+                </span>
+                <button aria-label="Moins" onClick={() => setServings((s) => Math.max(1, s - 1))}>
+                  −
+                </button>
+                <span className="val">{servings}</span>
+                <button aria-label="Plus" onClick={() => setServings((s) => Math.min(8, s + 1))}>
+                  +
+                </button>
+              </>
+            )}
           </div>
         </div>
         <hr className="divider" />
