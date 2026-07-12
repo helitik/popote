@@ -1,0 +1,97 @@
+/* ==========================================================================
+   Popote — Design tokens · piste « Tablée » (terracotta)
+   Drop-in : mêmes noms de variables que mockup/index.html.
+   Pour appliquer la charte, il suffit d'importer ce fichier AVANT le reste
+   du CSS (ou de remplacer le bloc :root de la maquette par celui-ci).
+   Modèle de thème : clair par défaut → surcharge @media(dark) → surcharge
+   explicite [data-theme] (le toggle gagne toujours sur la préférence OS).
+   ========================================================================== */
+
+:root {
+  /* — Fond & encre — */
+  --bg: #F2ECE1;
+  --surface: #FDFBF6;
+  --surface-2: #F1E9DC;
+  --ink: #2B2622;
+  --ink-soft: #625A52;
+  --ink-faint: #948B80;
+  --line: #E7DFD2;
+  --line-strong: #DBD1C1;
+
+  /* — Marque (terracotta) — */
+  --brand: #BE5539;        /* aplats/UI, texte blanc OK (4.62:1) ; comme texte sur fond clair : gros titres seulement */
+  --brand-ink: #973F27;    /* marque en texte sur fond clair (6.87:1) */
+  --brand-soft: #F6E1D8;   /* voile de marque (fonds de chips) */
+
+  /* — Accent (olive) — */
+  --accent: #7C7A3E;
+  --accent-soft: #ECEBD5;
+
+  /* — Sémantique (indépendant de l'accent) — */
+  --ok: #3E8452;     --ok-soft: #E5F0E6;
+  --warn: #A9781E;   --warn-soft: #F6ECD3;
+  --bad: #9A2E1E;    --bad-soft: #F4E0DA;   /* brique foncée, volontairement distincte de la marque terracotta */
+
+  /* — Profils (identités de personnes, constantes sur toutes les pistes) — */
+  --member-a: #C25E86;  --member-a-soft: #F7E6EE;
+  --member-b: #3B7290;   --member-b-soft: #E0EEF3;
+
+  /* — Aplats pleins portant du texte BLANC : indépendants du thème,
+       pour que le blanc reste lisible en clair comme en sombre — */
+  --brand-fill: #BE5539; --ok-fill: #3E8452; --member-a-fill: #B44D74; --member-b-fill: #376C89;
+
+  /* — Nutri-score (universel, ne change pas selon la piste) — */
+  --n-a:#1c8b52; --n-b:#79b23a; --n-c:#e4bc2c; --n-d:#e5892a; --n-e:#d64a39;
+
+  /* — Formes & ombres — */
+  --radius: 14px;
+  --radius-sm: 9px;
+  --shadow: 0 1px 2px rgba(43,38,34,.05), 0 6px 22px rgba(43,38,34,.06);
+  --shadow-lg: 0 2px 6px rgba(43,38,34,.08), 0 18px 46px rgba(43,38,34,.13);
+
+  /* — Typographie — */
+  --serif: 'Iowan Old Style','Palatino Linotype', Georgia, 'Times New Roman', serif;
+  --sans: system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  --mono: ui-monospace, 'SF Mono', 'Cascadia Mono', Menlo, Consolas, monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg:#1A1512; --surface:#241C17; --surface-2:#2E241D;
+    --ink:#F0E7DF; --ink-soft:#C0B2A6; --ink-faint:#8B7E72;
+    --line:#322820; --line-strong:#40332A;
+    --brand:#E5876B; --brand-ink:#F0A98F; --brand-soft:#3A241B;
+    --accent:#C8C56E; --accent-soft:#2E2C18;
+    --ok:#6DB783; --ok-soft:#223127; --warn:#DBAB4E; --warn-soft:#33291a;
+    --bad:#E0765C; --bad-soft:#37211c;
+    --member-a:#E27FA3; --member-a-soft:#3a2430; --member-b:#6AA8C6; --member-b-soft:#1e2e37;
+    --shadow: 0 1px 2px rgba(0,0,0,.3), 0 6px 22px rgba(0,0,0,.35);
+    --shadow-lg: 0 2px 6px rgba(0,0,0,.4), 0 18px 46px rgba(0,0,0,.5);
+  }
+}
+
+:root[data-theme="light"] {
+  --bg:#F2ECE1; --surface:#FDFBF6; --surface-2:#F1E9DC;
+  --ink:#2B2622; --ink-soft:#625A52; --ink-faint:#948B80;
+  --line:#E7DFD2; --line-strong:#DBD1C1;
+  --brand:#BE5539; --brand-ink:#973F27; --brand-soft:#F6E1D8;
+  --accent:#7C7A3E; --accent-soft:#ECEBD5;
+  --ok:#3E8452; --ok-soft:#E5F0E6; --warn:#A9781E; --warn-soft:#F6ECD3;
+  --bad:#9A2E1E; --bad-soft:#F4E0DA;
+  --member-a:#C25E86; --member-a-soft:#F7E6EE; --member-b:#3B7290; --member-b-soft:#E0EEF3;
+  --shadow: 0 1px 2px rgba(43,38,34,.05), 0 6px 22px rgba(43,38,34,.06);
+  --shadow-lg: 0 2px 6px rgba(43,38,34,.08), 0 18px 46px rgba(43,38,34,.13);
+}
+
+:root[data-theme="dark"] {
+  --bg:#1A1512; --surface:#241C17; --surface-2:#2E241D;
+  --ink:#F0E7DF; --ink-soft:#C0B2A6; --ink-faint:#8B7E72;
+  --line:#322820; --line-strong:#40332A;
+  --brand:#E5876B; --brand-ink:#F0A98F; --brand-soft:#3A241B;
+  --accent:#C8C56E; --accent-soft:#2E2C18;
+  --ok:#6DB783; --ok-soft:#223127; --warn:#DBAB4E; --warn-soft:#33291a;
+  --bad:#E0765C; --bad-soft:#37211c;
+  --member-a:#E27FA3; --member-a-soft:#3a2430; --member-b:#6AA8C6; --member-b-soft:#1e2e37;
+  --shadow: 0 1px 2px rgba(0,0,0,.3), 0 6px 22px rgba(0,0,0,.35);
+  --shadow-lg: 0 2px 6px rgba(0,0,0,.4), 0 18px 46px rgba(0,0,0,.5);
+}

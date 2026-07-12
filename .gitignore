@@ -1,0 +1,21 @@
+# ── Privé : jamais sur le dépôt public ─────────────────────────
+# Secrets
+key
+.env
+*.env
+
+# Conception & matériaux du foyer (docs perso, données santé, infra homelab)
+docs/
+mockup/
+seed/
+
+# Outils locaux
+.gstack/
+**/.gstack/
+
+# ── Build & dépendances ────────────────────────────────────────
+__pycache__/
+*.pyc
+.venv/
+node_modules/
+dist/
