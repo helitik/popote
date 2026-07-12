@@ -175,8 +175,7 @@ export function CookScreen({ resolution, loading, onServings, onBack, onExit }: 
           <h1>{resolution.title}</h1>
           <p className="sub">
             Adaptée pour {names}
-            {scalable && <> · {plural(resolution.servings, 'portion')}</>} — coche au fur et à
-            mesure.
+            {scalable && <> · {plural(resolution.servings, 'portion')}</>}
           </p>
         </div>
         <div className="cook-progress">
@@ -244,7 +243,7 @@ export function CookScreen({ resolution, loading, onServings, onBack, onExit }: 
           <div className="row between" style={{ marginBottom: 6 }}>
             <h3 style={{ fontSize: 15 }}>Étapes</h3>
             <span className="faint" style={{ fontSize: 13 }}>
-              {done} / {total} faites
+              {done} / {total} terminées
             </span>
           </div>
 
