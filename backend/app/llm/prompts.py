@@ -35,6 +35,8 @@ Extrais TOUTES les recettes présentes dans ces pages :
 Réponds UNIQUEMENT avec l'objet JSON demandé.
 """
 
+BRIEF_EXTRACTION_PROMPT_VERSION = "brief-extraction-v1"
+
 BRIEF_EXTRACTION_SYSTEM = EXTRACTION_SYSTEM + """
 Tu reçois un NOM de recette et un BRIEF libre (idée, ingrédients clés, envie,
 contraintes), éventuellement accompagnés d'une ou plusieurs photos d'une page de

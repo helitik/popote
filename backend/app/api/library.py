@@ -1,9 +1,11 @@
-"""Bibliothèque : liste filtrée (type, appareil, recherche sans accents), fiche, photos, tips.
+"""Bibliothèque : liste filtrée (type, appareil, recherche sans accents), fiche, photos,
+tips — et création par brief (F1 voie 2 : nom + brief et/ou photos transitoires).
 
 La recherche couvre titre + ingrédients + tags, insensible aux accents et à la
 casse (extension PostgreSQL `unaccent`, activée par la migration initiale).
 """
 
+import base64
 import datetime as dt
 import uuid
 from pathlib import Path
@@ -16,6 +18,7 @@ from sqlalchemy.orm import Session, selectinload
 from app.config import get_settings
 from app.db.base import get_db
 from app.db.models import (
+    AiFunction,
     DishType,
     Ingredient,
     Rating,
@@ -23,12 +26,18 @@ from app.db.models import (
     Recipe,
     RecipeEquipment,
     RecipeIngredient,
+    RecipeOrigin,
     RecipePhoto,
     RecipeTag,
     Tag,
     Tip,
     TipOrigin,
 )
+from app.llm.client import LlmClient, LlmError
+from app.llm.prompts import BRIEF_EXTRACTION_PROMPT_VERSION, BRIEF_EXTRACTION_SYSTEM
+from app.schemas.extraction import RecipeExtraction
+from app.services.pipeline import enqueue_recipe_pipeline
+from app.services.recipe_write import create_recipe_from_extraction
 
 router = APIRouter(tags=["library"])
 
@@ -92,7 +101,8 @@ class RecipeCard(BaseModel):
     photo_url: str | None
     tags: list[str]
     badges: list[AdaptationBadge]
-    equilibre: str | None  # note A–E du critère `equilibre` (session 2)
+    equilibre: str | None  # note A–E du critère `equilibre`
+    needs_review: bool  # « 🆕 À relire » : approuvée mais jamais relue (approved_by vide)
 
 
 class RecipeListOut(BaseModel):
@@ -194,6 +204,7 @@ def _card(recipe: Recipe, equilibre: str | None = None) -> RecipeCard:
             for a in recipe.adaptations
         ],
         equilibre=equilibre,
+        needs_review=recipe.status.value == "approved" and recipe.approved_by is None,
     )
 
 
@@ -342,6 +353,7 @@ def get_recipe(recipe_id: int, db: Session = Depends(get_db)):
 
 class RecipePatch(BaseModel):
     batch_friendly: bool | None = None
+    reviewed_by: str | None = Field(default=None, max_length=80)  # marque « relue »
 
 
 @router.patch("/recipes/{recipe_id}", response_model=RecipeCard)
@@ -349,7 +361,90 @@ def patch_recipe(recipe_id: int, payload: RecipePatch, db: Session = Depends(get
     recipe = _load_recipe(db, recipe_id)
     if payload.batch_friendly is not None:
         recipe.batch_friendly = payload.batch_friendly
+    if payload.reviewed_by is not None:
+        recipe.approved_by = payload.reviewed_by.strip() or "foyer"
     return _card(recipe, _equilibre_map(db, [recipe.id]).get(recipe.id))
+
+
+# ── Création par brief (F1 voie 2) ───────────────────────────────────────────
+
+
+class BriefCreateOut(BaseModel):
+    id: int
+    title: str
+    dish_type: str
+    ingredient_count: int
+    uncertain_fields: list[str]
+    photo_analyzed: bool
+    pipeline_job_id: int
+
+
+@router.post("/recipes", response_model=BriefCreateOut, status_code=201)
+def create_recipe_by_brief(
+    name: str = Form(min_length=1, max_length=200),
+    brief: str | None = Form(default=None, max_length=4000),
+    photos: list[UploadFile] = File(default=[]),
+    db: Session = Depends(get_db),
+):
+    """Nom + brief et/ou photo(s) transitoire(s) → fiche auto-approuvée (« À relire »).
+
+    Les photos sont un input LLM transitoire, jamais stockées (docs/02 F1). La
+    notation et les adaptations partent en job d'arrière-plan : les badges
+    apparaissent quand le pipeline a tourné.
+    """
+    brief = (brief or "").strip()
+    if not brief and not photos:
+        raise HTTPException(422, "Donne un brief et/ou une photo du livre")
+    if len(photos) > 4:
+        raise HTTPException(422, "4 photos maximum")
+
+    settings = get_settings()
+    text = f"Nom de la recette : {name.strip()}"
+    if brief:
+        text += f"\nBrief : {brief}"
+    text += "\nRédige la fiche structurée complète."
+    content: list[dict] | str = text
+    if photos:
+        parts: list[dict] = [{"type": "text", "text": text}]
+        for photo in photos:
+            suffix = Path(photo.filename or "photo.jpg").suffix.lower()
+            if suffix not in ALLOWED_PHOTO_SUFFIXES:
+                raise HTTPException(422, f"Format non supporté ({suffix}) — jpg, png ou webp")
+            raw = base64.b64encode(photo.file.read()).decode()
+            mime = "image/png" if suffix == ".png" else "image/jpeg"
+            parts.append(
+                {"type": "image_url", "image_url": {"url": f"data:{mime};base64,{raw}"}}
+            )
+        content = parts
+
+    try:
+        extraction = LlmClient().structured_call(
+            function=AiFunction.extraction,
+            schema=RecipeExtraction,
+            messages=[
+                {"role": "system", "content": BRIEF_EXTRACTION_SYSTEM},
+                {"role": "user", "content": content},
+            ],
+            model=settings.litellm_model_image if photos else None,
+            use_tool=not photos,
+            prompt_version=BRIEF_EXTRACTION_PROMPT_VERSION,
+            db=db,
+        )
+    except LlmError as e:
+        raise HTTPException(502, f"La rédaction de la fiche a échoué : {e}") from e
+
+    recipe = create_recipe_from_extraction(db, extraction, origin=RecipeOrigin.brief)
+    db.commit()  # le job tourne dans une autre session : la recette doit être visible
+    job = enqueue_recipe_pipeline(recipe.id, recipe.title)
+    return BriefCreateOut(
+        id=recipe.id,
+        title=recipe.title,
+        dish_type=recipe.dish_type.value,
+        ingredient_count=len(recipe.ingredients),
+        uncertain_fields=extraction.uncertain_fields,
+        photo_analyzed=bool(photos),
+        pipeline_job_id=job.id,
+    )
 
 
 # ── Photos ───────────────────────────────────────────────────────────────────
