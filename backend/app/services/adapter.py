@@ -113,6 +113,32 @@ def _merge_substitutions(
     return list(merged.values())
 
 
+def _dedupe_by_ingredient(
+    substitutions: list[ResolvedSubstitution],
+) -> list[ResolvedSubstitution]:
+    """Deux libellés `from` différents peuvent viser le même ingrédient (membre vs
+    foyer) : on n'en garde qu'une par ligne d'ingrédient, `safety` prime."""
+    kept: list[ResolvedSubstitution] = []
+    by_ingredient: dict[int, int] = {}  # ingredient_id -> index dans kept
+    for sub in substitutions:
+        if sub.ingredient_id is None:
+            kept.append(sub)
+            continue
+        index = by_ingredient.get(sub.ingredient_id)
+        if index is None:
+            by_ingredient[sub.ingredient_id] = len(kept)
+            kept.append(sub)
+            continue
+        current = kept[index]
+        winner = sub if sub.category == "safety" and current.category != "safety" else current
+        loser = current if winner is sub else sub
+        for source in loser.sources:
+            if source not in winner.sources:
+                winner.sources.append(source)
+        kept[index] = winner
+    return kept
+
+
 def _attach_to_ingredients(
     recipe: Recipe, substitutions: list[ResolvedSubstitution]
 ) -> None:
@@ -177,6 +203,7 @@ def resolve_adaptation(
 
     substitutions = _merge_substitutions(picked)
     _attach_to_ingredients(recipe, substitutions)
+    substitutions = _dedupe_by_ingredient(substitutions)
     subs_by_ingredient = {s.ingredient_id: s for s in substitutions if s.ingredient_id}
 
     factor = (servings / recipe.base_servings) if recipe.base_servings else 1.0
