@@ -29,7 +29,6 @@ interface Props {
 }
 
 export function AddRecipeModal({ onClose, onCreated, onOpenRecipe }: Props) {
-  const [name, setName] = useState('');
   const [brief, setBrief] = useState('');
   const [photos, setPhotos] = useState<PickedPhoto[]>([]);
   const [phase, setPhase] = useState<Phase>('form');
@@ -78,7 +77,6 @@ export function AddRecipeModal({ onClose, onCreated, onOpenRecipe }: Props) {
     // Pas de timeout : la rédaction LLM peut durer 1 à 3 minutes.
     api
       .createRecipeByBrief(
-        name.trim(),
         brief.trim(),
         photos.map((p) => p.file),
       )
@@ -99,22 +97,10 @@ export function AddRecipeModal({ onClose, onCreated, onOpenRecipe }: Props) {
         <>
           <p className="hint">
             Donne un <b>brief</b> libre (idée, ingrédients clés, envie, contraintes) — et, si tu
-            veux, un <b>nom</b> et une <b>photo d'appui</b> (page d'un livre de cuisine…). Popote
-            rédige la <b>fiche structurée</b> — ingrédients normalisés, étapes, notation santé,
+            veux, une <b>photo d'appui</b> (page d'un livre de cuisine…). Popote rédige la{' '}
+            <b>fiche structurée</b> — titre, ingrédients normalisés, étapes, notation santé,
             jugement par profil — que tu relis ensuite.
           </p>
-          <div className="field">
-            <label htmlFor="addName">
-              Nom de la recette <span className="opt">— optionnel, sinon Popote la titre</span>
-            </label>
-            <input
-              id="addName"
-              className="free-comment"
-              placeholder="Ex. Dahl de lentilles corail au lait de coco"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-            />
-          </div>
           <div className="field">
             <label htmlFor="addBrief">Brief</label>
             <textarea
