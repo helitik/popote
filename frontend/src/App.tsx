@@ -70,7 +70,7 @@ export default function App() {
       <div className="topbar">
         <div className="topbar-inner">
           <div className="logo">
-            <img className="mark" alt="Popote" width={60} height={60} src="/popote-logo.png" />
+            <img className="mark" alt="Popote" width={60} height={60} src="/popote-mark.png" />
             <div>
               <div className="name">
                 Po<b>pote</b>
@@ -84,7 +84,7 @@ export default function App() {
               aria-current={isCurrent('semaine')}
               onClick={() => goTab('semaine')}
             >
-              <img className="ti ti-logo" alt="" aria-hidden="true" src="/popote-logo.png" />
+              <img className="ti ti-logo" alt="" aria-hidden="true" src="/popote-mark.png" />
               <span className="tl">Semaine</span>
               <span className="tm">Semaine</span>
             </button>
