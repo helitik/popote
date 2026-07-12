@@ -19,3 +19,10 @@ __pycache__/
 .venv/
 node_modules/
 dist/
+
+# Caches & artefacts locaux
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+backend/media/
+seed/out/
