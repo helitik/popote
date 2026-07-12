@@ -229,7 +229,10 @@ export function LibraryScreen({ active, members, equipment, onOpenRecipe }: Prop
           </p>
         </div>
         <button className="btn primary" onClick={() => setAddOpen(true)}>
-          ➕ Ajouter une recette
+          <span aria-hidden="true" style={{ fontWeight: 700, fontSize: 17, lineHeight: 1 }}>
+            +
+          </span>{' '}
+          Ajouter une recette
         </button>
       </div>
 
