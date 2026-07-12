@@ -281,13 +281,40 @@ export interface RecipeManualEdit {
   tags: string[];
 }
 
-/** Recette `proposed` en attente de décision (onglet Idées). */
+/** Recette `proposed` en attente de décision (onglet Idées).
+    `why` / `suitable_for` / `caveats` ne sont renseignés que pour les
+    candidates IA (`origin=ai_suggested`, cron ou demande à la main). */
 export interface IdeaCard {
   id: number;
   title: string;
   dish_type: DishType;
   origin: string;
   created_at: string;
+  why: string | null;
+  suitable_for: number[];
+  caveats: string[];
+}
+
+/** Réponse de POST /ideas/generate — fournée de candidates en job de fond. */
+export interface GenerateIdeasResult {
+  job_id: number;
+}
+
+// ── Jobs de fond (GET /admin/jobs) ───────────────────────────────────────────
+
+export type JobStatus = 'queued' | 'running' | 'done' | 'failed';
+
+export interface Job {
+  id: number;
+  kind: string;
+  label: string;
+  status: JobStatus;
+  done: number;
+  total: number;
+  errors: string[];
+  created_at: string;
+  started_at: string | null;
+  finished_at: string | null;
 }
 
 export interface RecipeDetail extends RecipeCard {

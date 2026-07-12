@@ -138,12 +138,19 @@ export default function App() {
   const [members, setMembers] = useState<Member[]>([]);
   const [equipment, setEquipment] = useState<HouseholdEquipment[]>([]);
   const [household, setHousehold] = useState<Household | null>(null);
+  // Idées en attente de décision — pastille de l'onglet Propositions.
+  // Chargé au montage, puis tenu à jour par IdeasScreen (décisions, fournées).
+  const [ideaCount, setIdeaCount] = useState(0);
 
   useEffect(() => {
     api.onNetworkChange(setNetDown);
     api.listMembers().then(setMembers).catch(() => {});
     api.listEquipment().then(setEquipment).catch(() => {});
     api.getHousehold().then(setHousehold).catch(() => {});
+    api
+      .listIdeas()
+      .then((items) => setIdeaCount(items.length))
+      .catch(() => {});
   }, []);
 
   const setTheme = useCallback((t: Theme) => {
@@ -263,6 +270,7 @@ export default function App() {
               <BulbIcon />
               <span className="tl">Propositions</span>
               <span className="tm">Idées</span>
+              {ideaCount > 0 && <span className="pill-count">{ideaCount}</span>}
             </button>
             <button
               className="tab"
@@ -293,7 +301,12 @@ export default function App() {
           equipment={equipment}
           onOpenRecipe={openRecipe}
         />
-        <IdeasScreen active={screen === 'idees'} onOpenRecipe={openRecipe} />
+        <IdeasScreen
+          active={screen === 'idees'}
+          members={members}
+          onOpenRecipe={openRecipe}
+          onCountChange={setIdeaCount}
+        />
         <ProfilesScreen
           active={screen === 'profils'}
           household={household}

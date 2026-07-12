@@ -4,10 +4,12 @@ import type {
   AdaptResolution,
   BriefCreateResult,
   DishType,
+  GenerateIdeasResult,
   HouseholdVerdict,
   Household,
   HouseholdEquipment,
   IdeaCard,
+  Job,
   InventoryItem,
   InventoryLocation,
   Member,
@@ -149,6 +151,14 @@ export const patchRecipe = (
 // ── Idées : propositions à trancher (briefs, puis candidates du cron) ────────
 
 export const listIdeas = () => request<IdeaCard[]>('/ideas');
+
+/** « ✨ Demander d'autres idées » : lance en fond une fournée de candidates IA
+    (~4 fiches, ~2 min). Suivi via listJobs (kind=proposals). */
+export const generateIdeas = (orientation?: string) =>
+  request<GenerateIdeasResult>('/ideas/generate', json('POST', orientation ? { orientation } : {}));
+
+/** Jobs in-process (pipeline recette, fournée d'idées…) — plus récents d'abord. */
+export const listJobs = () => request<Job[]>('/admin/jobs');
 
 /** proposed → approved : entre en bibliothèque, le pipeline notation +
     adaptations démarre en arrière-plan. */
