@@ -96,6 +96,20 @@ def is_utensil(name: str) -> bool:
     return bool(_UTENSIL_PATTERNS.match(name.strip()))
 
 
+# Les livres nomment parfois l'appareil générique ou concurrent ; le parc du
+# foyer fait foi (Thermomix → Monsieur Cuisine, la yaourtière = Multi Délices).
+_EQUIPMENT_ALIASES = {
+    "thermomix": "Monsieur Cuisine",
+    "yaourtiere": "Multi Délices",
+    "yaourtière": "Multi Délices",
+    "robot cuiseur": "Monsieur Cuisine",
+}
+
+
+def canonical_equipment(name: str) -> str:
+    return _EQUIPMENT_ALIASES.get(name.strip().lower(), name.strip())
+
+
 def find_or_create_equipment(db: Session, name: str, cache: dict) -> Equipment:
     key = name.strip()
     if key.lower() in cache:
@@ -195,10 +209,12 @@ def insert_pdf_dir(db: Session, pdf_dir: Path, drive_map: dict, approved_by: str
             )
             for s in extraction.steps
         ]
+        equipment_names = dict.fromkeys(
+            canonical_equipment(e) for e in extraction.equipments if not is_utensil(e)
+        )
         recipe.equipments = [
             RecipeEquipment(equipment_id=find_or_create_equipment(db, e, caches["eq"]).id)
-            for e in dict.fromkeys(extraction.equipments)
-            if not is_utensil(e)
+            for e in equipment_names
         ]
         recipe.tags = [
             RecipeTag(tag_id=find_or_create_tag(db, t, caches["tag"]).id)
