@@ -21,6 +21,7 @@ from app.db.base import get_db
 from app.db.models import (
     AiFunction,
     DishType,
+    HouseholdVerdict,
     Ingredient,
     Rating,
     RatingCriterion,
@@ -42,7 +43,8 @@ from app.llm.prompts import (
     EDIT_SYSTEM,
 )
 from app.schemas.extraction import RecipeExtraction
-from app.services.pipeline import enqueue_recipe_pipeline
+from app.services.adapter import AdaptResolution, resolve_adaptation
+from app.services.pipeline import enqueue_recipe_pipeline, load_members
 from app.services.recipe_write import (
     apply_extraction,
     create_recipe_from_extraction,
@@ -364,6 +366,7 @@ def get_recipe(recipe_id: int, db: Session = Depends(get_db)):
 class RecipePatch(BaseModel):
     batch_friendly: bool | None = None
     reviewed_by: str | None = Field(default=None, max_length=80)  # marque « relue »
+    household_verdict: HouseholdVerdict | None = None  # 👍/👎 de la popin de fin
 
 
 @router.patch("/recipes/{recipe_id}", response_model=RecipeCard)
@@ -373,6 +376,8 @@ def patch_recipe(recipe_id: int, payload: RecipePatch, db: Session = Depends(get
         recipe.batch_friendly = payload.batch_friendly
     if payload.reviewed_by is not None:
         recipe.approved_by = payload.reviewed_by.strip() or "foyer"
+    if payload.household_verdict is not None:
+        recipe.household_verdict = payload.household_verdict
     return _card(recipe, _equilibre_map(db, [recipe.id]).get(recipe.id))
 
 
@@ -455,6 +460,29 @@ def create_recipe_by_brief(
         photo_analyzed=bool(photos),
         pipeline_job_id=job.id,
     )
+
+
+# ── Adapter : résolution SANS LLM (F3, docs/15 §1-2) ─────────────────────────
+
+
+@router.get("/recipes/{recipe_id}/adapt", response_model=AdaptResolution)
+def adapt_recipe(
+    recipe_id: int,
+    member_ids: list[int] = Query(min_length=1),
+    servings: int = Query(default=2, ge=1, le=16),
+    db: Session = Depends(get_db),
+):
+    """Choix « qui mange » (éphémère) + portions → fusion des adaptations stockées.
+
+    Aucun appel LLM : union des substitutions des présents (`safety` prime en
+    conflit), prorata des quantités, refus clair si un présent est `not_ok`.
+    """
+    recipe = _load_recipe(db, recipe_id)
+    members = load_members(db)
+    unknown = set(member_ids) - {m.id for m in members}
+    if unknown:
+        raise HTTPException(422, f"Membres inconnus : {sorted(unknown)}")
+    return resolve_adaptation(recipe, members, member_ids, servings)
 
 
 # ── Édition de la fiche par prompt (✏️, fonctions transverses docs/02) ───────
