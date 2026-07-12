@@ -107,6 +107,7 @@ export interface RecipeCard {
   tags: string[];
   badges: RecipeBadge[];
   equilibre: string | null;
+  needs_review: boolean;
 }
 
 export interface RecipeListResponse {
@@ -159,6 +160,25 @@ export interface Rating {
   domain: string;
   value: string;
   justification: string | null;
+}
+
+/** Réponse de POST /recipes (création par brief, LLM). */
+export interface BriefCreateResult {
+  id: number;
+  title: string;
+  dish_type: DishType;
+  ingredient_count: number;
+  uncertain_fields: string[];
+  photo_analyzed: boolean;
+  pipeline_job_id: number;
+}
+
+/** Réponse de POST /recipes/{id}/edit (fiche régénérée par prompt). */
+export interface RecipeEditResult {
+  id: number;
+  title: string;
+  uncertain_fields: string[];
+  pipeline_job_id: number;
 }
 
 export interface RecipeDetail extends RecipeCard {

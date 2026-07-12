@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import * as api from '../api';
+import { AddRecipeModal } from '../components/AddRecipeModal';
 import { Nutri } from '../components/Nutri';
 import { useDebouncedValue } from '../hooks';
 import type { DishType, HouseholdEquipment, Member, RecipeCard, RecipeListResponse } from '../types';
@@ -72,8 +73,13 @@ function RecipeCardView({
       </div>
       <div className="rbody">
         <h3>{recipe.title}</h3>
-        {badges.length > 0 && (
+        {(recipe.needs_review || badges.length > 0) && (
           <div className="adeq-row">
+            {recipe.needs_review && (
+              <span className="chip warn" style={{ fontSize: 11, padding: '2px 8px' }}>
+                🆕 À relire
+              </span>
+            )}
             {badges.map((b) => (
               <span
                 key={b.key}
@@ -103,6 +109,9 @@ export function LibraryScreen({ active, members, equipment, onOpenRecipe }: Prop
   const [page, setPage] = useState(1);
   const [data, setData] = useState<RecipeListResponse | null>(null);
   const [error, setError] = useState(false);
+  const [addOpen, setAddOpen] = useState(false);
+  // Incrémenté quand une fiche vient d'être créée : force le rechargement de la liste.
+  const [reloadTick, setReloadTick] = useState(0);
 
   const debouncedQuery = useDebouncedValue(query.trim(), 250);
 
@@ -129,7 +138,7 @@ export function LibraryScreen({ active, members, equipment, onOpenRecipe }: Prop
     return () => {
       cancelled = true;
     };
-  }, [dishType, equipmentId, debouncedQuery, page]);
+  }, [dishType, equipmentId, debouncedQuery, page, reloadTick]);
 
   const activeEquipment = useMemo(() => equipment.filter((e) => e.active), [equipment]);
 
@@ -219,7 +228,7 @@ export function LibraryScreen({ active, members, equipment, onOpenRecipe }: Prop
             notées sur des critères santé, et étiquetées « pour qui ça marche ».
           </p>
         </div>
-        <button className="btn primary" disabled title="Création par brief — bientôt">
+        <button className="btn primary" onClick={() => setAddOpen(true)}>
           ➕ Ajouter une recette
         </button>
       </div>
@@ -292,6 +301,17 @@ export function LibraryScreen({ active, members, equipment, onOpenRecipe }: Prop
       </div>
 
       <div className="pagination">{pageButtons}</div>
+
+      {addOpen && (
+        <AddRecipeModal
+          onClose={() => setAddOpen(false)}
+          onCreated={() => setReloadTick((t) => t + 1)}
+          onOpenRecipe={(id) => {
+            setAddOpen(false);
+            onOpenRecipe(id);
+          }}
+        />
+      )}
     </section>
   );
 }

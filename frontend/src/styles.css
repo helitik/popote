@@ -331,6 +331,61 @@ nav.tabs::-webkit-scrollbar { display: none; }
 /* ============ FIELDS ============ */
 .field { display: flex; flex-direction: column; gap: 6px; }
 .field label { font-size: 11.5px; font-weight: 650; letter-spacing: .05em; text-transform: uppercase; color: var(--ink-faint); }
+.field label .opt { text-transform: none; letter-spacing: 0; font-weight: 500; color: var(--ink-faint); }
+.field-label { font-size: 11.5px; font-weight: 650; letter-spacing: .05em; text-transform: uppercase; color: var(--ink-faint); margin-bottom: 8px; }
+textarea.addbrief { min-height: 108px; resize: vertical; line-height: 1.5; }
+
+/* ============ MODALES (overlay + génération IA) ============ */
+.overlay { position: fixed; inset: 0; background: rgba(20,16,22,.55); backdrop-filter: blur(3px); display: none; place-items: center; z-index: 100; padding: 20px; }
+.overlay.open { display: grid; animation: fade .18s ease both; }
+@keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+.modal { background: var(--surface); border-radius: 16px; max-width: 720px; width: 100%; max-height: 88vh; overflow: auto; box-shadow: var(--shadow-lg); animation: pop .2s ease both; }
+@keyframes pop { from { opacity: 0; transform: translateY(10px) scale(.98); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .overlay.open, .modal { animation: none; } }
+.modal-head { padding: 16px 20px; border-bottom: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; gap: 12px; position: sticky; top: 0; background: var(--surface); z-index: 1; }
+.modal-head h3 { font-size: 18px; }
+.modal-head .x { border: 0; background: var(--surface-2); color: var(--ink-soft); width: 32px; height: 32px; border-radius: 8px; font-size: 18px; line-height: 1; }
+.modal-head .x:hover { color: var(--ink); }
+.modal-body { padding: 16px 20px 20px; display: grid; gap: 11px; }
+.modal-body .hint { color: var(--ink-soft); font-size: 13px; margin-bottom: 2px; }
+
+/* chips d'aide cliquables (s'ajoutent au brief / prompt) */
+.reasons { display: flex; gap: 6px; flex-wrap: wrap; }
+.reason-chip { cursor: pointer; border: 1px solid var(--line); background: var(--surface-2); color: var(--ink-soft); border-radius: 999px; font-size: 12px; padding: 4px 10px; font-weight: 550; }
+.reason-chip:hover { border-color: var(--brand); color: var(--brand); }
+
+/* encart de confirmation / d'erreur */
+.callout { display: flex; gap: 10px; padding: 12px 14px; border-radius: var(--radius-sm); font-size: 13px; align-items: flex-start; }
+.callout.info { background: var(--brand-soft); color: var(--brand-ink); }
+.callout.warn { background: var(--warn-soft); color: color-mix(in srgb, var(--warn) 82%, var(--ink)); }
+.callout.error { background: var(--bad-soft); color: color-mix(in srgb, var(--bad) 82%, var(--ink)); }
+.callout .i { flex: none; }
+
+/* état « le LLM travaille » */
+.gen-state { display: flex; align-items: center; gap: 14px; padding: 20px 4px; }
+.spinner { width: 26px; height: 26px; border-radius: 50%; border: 3px solid var(--line-strong); border-top-color: var(--brand); animation: spin .7s linear infinite; flex: none; }
+@keyframes spin { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 2s; } }
+
+/* carte-résultat de la génération */
+.gen-card { display: grid; grid-template-columns: 46px 1fr; gap: 14px; align-items: center; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); }
+.gen-card .em { width: 46px; height: 46px; border-radius: 10px; display: grid; place-items: center; font-size: 24px; }
+
+/* photo d'appui : dropzone puis aperçu (image transitoire, jamais stockée) */
+.img-drop { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; border: 1.5px dashed var(--line-strong); background: var(--surface-2); color: var(--ink-soft); border-radius: 12px; padding: 12px 14px; cursor: pointer; transition: .15s; }
+.img-drop:hover { border-color: var(--brand); }
+.img-drop .uz-ic { font-size: 22px; flex: none; }
+.img-drop .uz-tx { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.img-drop .uz-tx b { font-size: 13.5px; color: var(--ink); font-weight: 650; }
+.img-drop:hover .uz-tx b { color: var(--brand); }
+.img-drop .uz-tx small { font-size: 11.5px; color: var(--ink-faint); font-weight: 500; line-height: 1.35; }
+.img-preview { display: flex; align-items: center; gap: 12px; width: 100%; border: 1px solid var(--line); background: var(--surface-2); border-radius: 12px; padding: 10px 12px; }
+.img-preview img { width: 52px; height: 52px; object-fit: cover; border-radius: 9px; flex: none; }
+.img-preview .pv-tx { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
+.img-preview .pv-name { font-size: 13px; font-weight: 600; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.img-preview .pv-note { font-size: 11px; color: var(--ok); font-weight: 650; display: inline-flex; align-items: center; gap: 4px; }
+.img-preview .pv-x { border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink-soft); width: 30px; height: 30px; border-radius: 8px; font-size: 14px; line-height: 1; flex: none; }
+.img-preview .pv-x:hover { border-color: var(--bad); color: var(--bad); }
 
 /* ============ TIPS (astuces du foyer) ============ */
 .tip { display: flex; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-left: 3px solid var(--warn); border-radius: 9px; background: var(--surface-2); font-size: 13.5px; line-height: 1.45; align-items: flex-start; }

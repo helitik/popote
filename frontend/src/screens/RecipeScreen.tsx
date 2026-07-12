@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import * as api from '../api';
+import { EditRecipeModal } from '../components/EditRecipeModal';
 import { Nutri } from '../components/Nutri';
 import type { Member, RecipeDetail } from '../types';
 import {
@@ -41,6 +42,7 @@ export function RecipeScreen({ recipeId, members, onBack }: Props) {
   const [error, setError] = useState(false);
   const [tipDraft, setTipDraft] = useState('');
   const [uploading, setUploading] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -97,6 +99,14 @@ export function RecipeScreen({ recipeId, members, onBack }: Props) {
   const grade = asGrade(recipe.equilibre);
 
   const refresh = () => api.getRecipe(recipeId).then(setRecipe).catch(() => {});
+
+  // Relecture humaine faite : on marque au nom du foyer (pas de saisie de prénom).
+  const markReviewed = () => {
+    api
+      .patchRecipe(recipe.id, { reviewed_by: 'foyer' })
+      .then(refresh)
+      .catch(() => {});
+  };
 
   const toggleBatch = () => {
     const next = !recipe.batch_friendly;
@@ -228,11 +238,28 @@ export function RecipeScreen({ recipeId, members, onBack }: Props) {
                 {tp.single} · {originLabel(recipe.origin)}
               </div>
               <h1 style={{ fontSize: 29, marginBottom: 8 }}>{recipe.title}</h1>
+              {recipe.needs_review && (
+                <div className="row" style={{ gap: 8, marginBottom: 8 }}>
+                  <span className="chip warn" style={{ fontSize: 11, padding: '2px 8px' }}>
+                    🆕 À relire
+                  </span>
+                  <button
+                    className="btn ghost"
+                    style={{ padding: '2px 8px', fontSize: 12 }}
+                    onClick={markReviewed}
+                  >
+                    ✓ Marquer relue
+                  </button>
+                </div>
+              )}
               <div className="row wrap faint" style={{ gap: 16, fontSize: 13 }}>
                 {metaBits.map((m) => (
                   <span key={m}>{m}</span>
                 ))}
               </div>
+              <button className="btn" style={{ marginTop: 14 }} onClick={() => setEditOpen(true)}>
+                ✏️ Modifier la fiche (via IA)
+              </button>
 
               {otherPhotos.length > 0 && (
                 <div className="photo-strip">
@@ -417,6 +444,14 @@ export function RecipeScreen({ recipeId, members, onBack }: Props) {
           </div>
         </div>
       </div>
+
+      {editOpen && (
+        <EditRecipeModal
+          recipeId={recipe.id}
+          onClose={() => setEditOpen(false)}
+          onUpdated={refresh}
+        />
+      )}
     </section>
   );
 }

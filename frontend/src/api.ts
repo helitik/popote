@@ -1,6 +1,7 @@
 /** Petit client fetch typé pour l'API Popote (base `/api`). */
 
 import type {
+  BriefCreateResult,
   DishType,
   Household,
   HouseholdEquipment,
@@ -12,6 +13,7 @@ import type {
   Photo,
   RecipeCard,
   RecipeDetail,
+  RecipeEditResult,
   RecipeListResponse,
   Tip,
 } from './types';
@@ -135,8 +137,25 @@ export function listRecipes(params: RecipeListParams): Promise<RecipeListRespons
 
 export const getRecipe = (id: number) => request<RecipeDetail>(`/recipes/${id}`);
 
-export const patchRecipe = (id: number, patch: { batch_friendly: boolean }) =>
+export const patchRecipe = (id: number, patch: { batch_friendly?: boolean; reviewed_by?: string }) =>
   request<RecipeCard>(`/recipes/${id}`, json('PATCH', patch));
+
+/** Création par brief : nom + brief et/ou photo(s) d'appui → fiche rédigée par le LLM (1-3 min). */
+export function createRecipeByBrief(
+  name: string,
+  brief: string,
+  photos: File[],
+): Promise<BriefCreateResult> {
+  const form = new FormData();
+  form.append('name', name);
+  if (brief) form.append('brief', brief);
+  for (const photo of photos) form.append('photos', photo);
+  return request<BriefCreateResult>('/recipes', { method: 'POST', body: form });
+}
+
+/** Modification de la fiche par consigne libre : le LLM régénère et re-note (1-3 min). */
+export const editRecipeByPrompt = (id: number, prompt: string) =>
+  request<RecipeEditResult>(`/recipes/${id}/edit`, json('POST', { prompt }));
 
 export function uploadRecipePhoto(recipeId: number, file: File, caption?: string): Promise<Photo> {
   const form = new FormData();
