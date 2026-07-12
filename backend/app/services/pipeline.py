@@ -108,7 +108,7 @@ def _load_full_recipe(db: Session, recipe_id: int) -> Recipe | None:
     ).first()
 
 
-def _load_members(db: Session) -> list[HouseholdMember]:
+def load_members(db: Session) -> list[HouseholdMember]:
     return list(
         db.scalars(
             select(HouseholdMember)
@@ -240,7 +240,7 @@ def run_recipe_pipeline(
         db.rollback()
         report.errors.append(f"notation : {e}")
 
-    members = _load_members(db)
+    members = load_members(db)
     if not members:
         report.errors.append("aucun membre dans le foyer — adaptations sautées")
         return report
