@@ -200,7 +200,17 @@ export default function App() {
     window.scrollTo({ top: 0 });
   }, [location.pathname]);
 
-  const goTab = (t: Tab) => navigate(`/${TAB_PATH[t]}`);
+  const goTab = (t: Tab) => {
+    const path = `/${TAB_PATH[t]}`;
+    // Reclic sur l'onglet déjà actif : le pathname ne change pas (l'effet
+    // scrollTo ci-dessus ne se déclenche donc pas), on remonte en haut nous-mêmes.
+    if (location.pathname === path) {
+      const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      window.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' });
+    } else {
+      navigate(path);
+    }
+  };
   const openRecipe = useCallback(
     (id: number) => navigate(`/recettes/${id}`),
     [navigate],
