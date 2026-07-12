@@ -25,6 +25,8 @@ interface Props {
   recipeId: number;
   members: Member[];
   onBack: () => void;
+  /** Navigation vers l'écran Adapter (qui mange + portions). */
+  onAdapt: (title: string) => void;
 }
 
 function suitabilityChip(kind: 'ok' | 'warn' | 'bad', label: string) {
@@ -37,7 +39,7 @@ function suitabilityChip(kind: 'ok' | 'warn' | 'bad', label: string) {
   );
 }
 
-export function RecipeScreen({ recipeId, members, onBack }: Props) {
+export function RecipeScreen({ recipeId, members, onBack, onAdapt }: Props) {
   const [recipe, setRecipe] = useState<RecipeDetail | null>(null);
   const [error, setError] = useState(false);
   const [tipDraft, setTipDraft] = useState('');
@@ -106,6 +108,15 @@ export function RecipeScreen({ recipeId, members, onBack }: Props) {
       .patchRecipe(recipe.id, { reviewed_by: 'foyer' })
       .then(refresh)
       .catch(() => {});
+  };
+
+  // Verdict du foyer (appréciation subjective, indépendante de la note santé).
+  const setHouseholdVerdict = (verdict: 'liked' | 'disliked') => {
+    const prev = recipe.household_verdict;
+    setRecipe({ ...recipe, household_verdict: verdict });
+    api.patchRecipe(recipe.id, { household_verdict: verdict }).catch(() => {
+      setRecipe((cur) => (cur ? { ...cur, household_verdict: prev } : cur));
+    });
   };
 
   const toggleBatch = () => {
@@ -381,6 +392,13 @@ export function RecipeScreen({ recipeId, members, onBack }: Props) {
                 );
               })}
             </div>
+            <button
+              className="btn primary"
+              style={{ width: '100%', justifyContent: 'center', marginTop: 14 }}
+              onClick={() => onAdapt(recipe.title)}
+            >
+              👨‍🍳 Passer en cuisine
+            </button>
           </div>
 
           <div className="card" style={{ padding: 18 }}>
@@ -429,6 +447,43 @@ export function RecipeScreen({ recipeId, members, onBack }: Props) {
               <p className="faint" style={{ fontSize: 12.5 }}>
                 Notation à venir.
               </p>
+            )}
+          </div>
+
+          <div className="card" style={{ padding: 18 }}>
+            <div className="row between" style={{ marginBottom: 6 }}>
+              <h3 style={{ fontSize: 15 }}>Verdict du foyer</h3>
+              <span className="chip neutral" style={{ fontSize: 11 }}>
+                appréciation
+              </span>
+            </div>
+            <p className="faint" style={{ fontSize: 12.5, marginBottom: 12 }}>
+              Après l'avoir cuisinée : l'avez-vous aimée ? (indépendant de la note santé — c'est
+              ce qui décide de la garder au planning.)
+            </p>
+            <div className="verdict-btns">
+              <button
+                className={`btn vbtn${recipe.household_verdict === 'liked' ? ' sel-ok' : ''}`}
+                onClick={() => setHouseholdVerdict('liked')}
+              >
+                👍 On a adoré
+              </button>
+              <button
+                className={`btn vbtn${recipe.household_verdict === 'disliked' ? ' sel-bad' : ''}`}
+                onClick={() => setHouseholdVerdict('disliked')}
+              >
+                👎 Pas pour nous
+              </button>
+            </div>
+            {recipe.household_verdict === 'liked' && (
+              <div className="verdict-line ok" style={{ marginTop: 10 }}>
+                👍 On garde ! Popote la remettra volontiers au planning.
+              </div>
+            )}
+            {recipe.household_verdict === 'disliked' && (
+              <div className="verdict-line bad" style={{ marginTop: 10 }}>
+                👎 Exclue du planning — Popote ne la proposera plus (elle reste dans l'historique).
+              </div>
             )}
           </div>
 

@@ -2,15 +2,23 @@ import { useCallback, useEffect, useState } from 'react';
 
 import * as api from './api';
 import { BookIcon, BulbIcon, PeopleIcon } from './components/icons';
+import { AdapterScreen } from './screens/AdapterScreen';
+import { CookScreen } from './screens/CookScreen';
 import { IdeasScreen } from './screens/IdeasScreen';
 import { LibraryScreen } from './screens/LibraryScreen';
 import { ProfilesScreen } from './screens/ProfilesScreen';
 import { RecipeScreen } from './screens/RecipeScreen';
 import { WeekScreen } from './screens/WeekScreen';
-import type { Household, HouseholdEquipment, Member } from './types';
+import type { AdaptResolution, Household, HouseholdEquipment, Member } from './types';
 
 export type Tab = 'semaine' | 'bibliotheque' | 'idees' | 'profils';
 export type Theme = 'light' | 'dark';
+
+/** Sous-vue du flux recette : fiche (null) → adapter → cuisine. Rien n'est
+    persisté : « qui mange » et portions sont éphémères. */
+type RecipeSubView =
+  | { kind: 'adapter'; title: string; init?: { memberIds: number[]; servings: number } }
+  | { kind: 'cuisine'; resolution: AdaptResolution };
 
 const THEME_KEY = 'popote-theme';
 
@@ -23,6 +31,7 @@ function currentTheme(): Theme {
 export default function App() {
   const [tab, setTab] = useState<Tab>('semaine');
   const [recipeId, setRecipeId] = useState<number | null>(null);
+  const [subView, setSubView] = useState<RecipeSubView | null>(null);
   const [theme, setThemeState] = useState<Theme>(currentTheme);
   const [netDown, setNetDown] = useState(false);
 
@@ -48,7 +57,7 @@ export default function App() {
     setThemeState(t);
   }, []);
 
-  const screen = recipeId != null ? 'recette' : tab;
+  const screen = recipeId != null ? (subView?.kind ?? 'recette') : tab;
 
   useEffect(() => {
     window.scrollTo({ top: 0 });
@@ -56,11 +65,18 @@ export default function App() {
 
   const goTab = (t: Tab) => {
     setRecipeId(null);
+    setSubView(null);
     setTab(t);
   };
 
-  const openRecipe = useCallback((id: number) => setRecipeId(id), []);
-  const closeRecipe = useCallback(() => setRecipeId(null), []);
+  const openRecipe = useCallback((id: number) => {
+    setSubView(null);
+    setRecipeId(id);
+  }, []);
+  const closeRecipe = useCallback(() => {
+    setSubView(null);
+    setRecipeId(null);
+  }, []);
 
   // Sur la fiche recette (écran contextuel), l'onglet Recettes reste allumé.
   const isCurrent = (t: Tab) => tab === t && (recipeId == null || t === 'bibliotheque');
@@ -142,8 +158,39 @@ export default function App() {
           theme={theme}
           onSetTheme={setTheme}
         />
-        {recipeId != null && (
-          <RecipeScreen recipeId={recipeId} members={members} onBack={closeRecipe} />
+        {recipeId != null && subView == null && (
+          <RecipeScreen
+            recipeId={recipeId}
+            members={members}
+            onBack={closeRecipe}
+            onAdapt={(title) => setSubView({ kind: 'adapter', title })}
+          />
+        )}
+        {recipeId != null && subView?.kind === 'adapter' && (
+          <AdapterScreen
+            recipeId={recipeId}
+            title={subView.title}
+            members={members}
+            initial={subView.init}
+            onBack={() => setSubView(null)}
+            onCook={(resolution) => setSubView({ kind: 'cuisine', resolution })}
+          />
+        )}
+        {recipeId != null && subView?.kind === 'cuisine' && (
+          <CookScreen
+            resolution={subView.resolution}
+            onBack={() =>
+              setSubView({
+                kind: 'adapter',
+                title: subView.resolution.title,
+                init: {
+                  memberIds: subView.resolution.member_verdicts.map((v) => v.member_id),
+                  servings: subView.resolution.servings,
+                },
+              })
+            }
+            onExit={() => setSubView(null)}
+          />
         )}
       </div>
 

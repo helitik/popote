@@ -162,6 +162,72 @@ export interface Rating {
   justification: string | null;
 }
 
+// ── Adaptation (GET /recipes/{id}/adapt) ─────────────────────────────────────
+
+export type SuitabilityOrUnknown = Suitability | 'unknown';
+export type SubstitutionCategory = 'safety' | 'nutrition' | 'taste' | 'availability';
+export type HouseholdVerdict = 'liked' | 'disliked' | 'to_try';
+
+export interface AdaptRefusal {
+  member_id: number;
+  name: string;
+  suitability: Suitability;
+  justification: string | null;
+}
+
+export interface AdaptMemberVerdict {
+  member_id: number;
+  name: string;
+  suitability: SuitabilityOrUnknown;
+  justification: string | null;
+}
+
+export interface AdaptSubstitution {
+  from_label: string | null;
+  to_label: string;
+  reason: string;
+  category: SubstitutionCategory;
+  sources: string[];
+  ingredient_id: number | null;
+}
+
+export interface AdaptIngredient {
+  id: number;
+  original_label: string;
+  canonical_name: string;
+  quantity: number | null;
+  unit: string;
+  optional: boolean;
+  group_label: string | null;
+  substitution: AdaptSubstitution | null;
+}
+
+export interface AdaptStep {
+  position: number;
+  instruction: string;
+  duration_min: number | null;
+  safety_alert: string | null;
+  modified: boolean;
+  modified_for: string[];
+}
+
+export interface AdaptResolution {
+  recipe_id: number;
+  title: string;
+  base_servings: number | null;
+  servings: number;
+  factor: number;
+  ok: boolean;
+  refusals: AdaptRefusal[];
+  member_verdicts: AdaptMemberVerdict[];
+  household_suitability: Suitability | null;
+  substitutions: AdaptSubstitution[];
+  ingredients: AdaptIngredient[];
+  steps: AdaptStep[];
+  warnings: string[];
+  missing_members: number[];
+}
+
 /** Réponse de POST /recipes (création par brief, LLM). */
 export interface BriefCreateResult {
   id: number;

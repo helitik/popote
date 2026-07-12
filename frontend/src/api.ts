@@ -1,8 +1,10 @@
 /** Petit client fetch typé pour l'API Popote (base `/api`). */
 
 import type {
+  AdaptResolution,
   BriefCreateResult,
   DishType,
+  HouseholdVerdict,
   Household,
   HouseholdEquipment,
   InventoryItem,
@@ -137,8 +139,22 @@ export function listRecipes(params: RecipeListParams): Promise<RecipeListRespons
 
 export const getRecipe = (id: number) => request<RecipeDetail>(`/recipes/${id}`);
 
-export const patchRecipe = (id: number, patch: { batch_friendly?: boolean; reviewed_by?: string }) =>
-  request<RecipeCard>(`/recipes/${id}`, json('PATCH', patch));
+export const patchRecipe = (
+  id: number,
+  patch: { batch_friendly?: boolean; reviewed_by?: string; household_verdict?: HouseholdVerdict },
+) => request<RecipeCard>(`/recipes/${id}`, json('PATCH', patch));
+
+/** Résolution d'adaptation : qui mange + portions → recette adaptée & validée. */
+export function adaptRecipe(
+  id: number,
+  memberIds: number[],
+  servings: number,
+): Promise<AdaptResolution> {
+  const search = new URLSearchParams();
+  for (const memberId of memberIds) search.append('member_ids', String(memberId));
+  search.set('servings', String(servings));
+  return request<AdaptResolution>(`/recipes/${id}/adapt?${search.toString()}`);
+}
 
 /** Création par brief : nom + brief et/ou photo(s) d'appui → fiche rédigée par le LLM (1-3 min). */
 export function createRecipeByBrief(
