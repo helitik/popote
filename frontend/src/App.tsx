@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 
 import * as api from './api';
 import { BookIcon, BulbIcon, PeopleIcon } from './components/icons';
@@ -14,11 +15,15 @@ import type { AdaptResolution, Household, HouseholdEquipment, Member } from './t
 export type Tab = 'semaine' | 'bibliotheque' | 'idees' | 'profils';
 export type Theme = 'light' | 'dark';
 
-/** Sous-vue du flux recette : fiche (null) → adapter → cuisine. Rien n'est
-    persisté : « qui mange » et portions sont éphémères. */
-type RecipeSubView =
-  | { kind: 'adapter'; title: string; init?: { memberIds: number[]; servings: number } }
-  | { kind: 'cuisine'; resolution: AdaptResolution };
+/** Onglet ↔ segment d'URL. Semaine est l'accueil, servi directement sur `/`.
+    La fiche et le flux Adapter/cuisine vivent sous
+    `/recettes/:id[/adapter|/cuisine]` ; l'onglet Recettes reste allumé. */
+const TAB_PATH: Record<Tab, string> = {
+  semaine: '',
+  bibliotheque: 'recettes',
+  idees: 'idees',
+  profils: 'profils',
+};
 
 const THEME_KEY = 'popote-theme';
 
@@ -28,10 +33,86 @@ function currentTheme(): Theme {
   return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
 }
 
+/** Charge la résolution du mode cuisine. En navigation normale elle arrive via
+    l'état de navigation (instantané) ; au rechargement / lien partagé elle est
+    re-dérivée depuis l'URL (`?membres=&portions=`), l'adaptation étant un GET
+    pur déterminé par (recette, membres, portions). */
+function CookRoute({
+  recipeId,
+  memberIds,
+  servings,
+  stateResolution,
+  onBack,
+  onExit,
+}: {
+  recipeId: number;
+  memberIds: number[];
+  servings: number;
+  stateResolution: AdaptResolution | null;
+  onBack: () => void;
+  onExit: () => void;
+}) {
+  const [res, setRes] = useState<AdaptResolution | null>(stateResolution);
+  const [error, setError] = useState(false);
+  const idsKey = memberIds.join(',');
+  const derivable = memberIds.length > 0 && Number.isFinite(servings) && servings > 0;
+
+  useEffect(() => {
+    if (stateResolution) {
+      setRes(stateResolution);
+      return;
+    }
+    if (!derivable) {
+      setError(true);
+      return;
+    }
+    let cancelled = false;
+    setError(false);
+    api
+      .adaptRecipe(recipeId, idsKey.split(',').map(Number), servings)
+      .then((r) => {
+        if (!cancelled) setRes(r);
+      })
+      .catch(() => {
+        if (!cancelled) setError(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [recipeId, idsKey, servings, stateResolution, derivable]);
+
+  if (error) {
+    return (
+      <section className="screen active" id="cuisine">
+        <div className="row" style={{ marginBottom: 14 }}>
+          <button className="btn ghost" onClick={onBack}>
+            ← Adapter
+          </button>
+        </div>
+        <div className="card" style={{ padding: '42px 24px', textAlign: 'center' }}>
+          <p className="muted">Impossible de préparer le mode cuisine — reprends l'adaptation.</p>
+        </div>
+      </section>
+    );
+  }
+
+  if (!res) {
+    return (
+      <section className="screen active" id="cuisine">
+        <div className="card" style={{ padding: '42px 24px', textAlign: 'center' }}>
+          <p className="muted">Préparation du mode cuisine…</p>
+        </div>
+      </section>
+    );
+  }
+
+  return <CookScreen resolution={res} onBack={onBack} onExit={onExit} />;
+}
+
 export default function App() {
-  const [tab, setTab] = useState<Tab>('semaine');
-  const [recipeId, setRecipeId] = useState<number | null>(null);
-  const [subView, setSubView] = useState<RecipeSubView | null>(null);
+  const location = useLocation();
+  const navigate = useNavigate();
+
   const [theme, setThemeState] = useState<Theme>(currentTheme);
   const [netDown, setNetDown] = useState(false);
 
@@ -57,26 +138,63 @@ export default function App() {
     setThemeState(t);
   }, []);
 
-  const screen = recipeId != null ? (subView?.kind ?? 'recette') : tab;
+  // ── Navigation dérivée de l'URL ────────────────────────────────────────────
+  const segments = location.pathname.split('/').filter(Boolean);
+  const isRecipe = segments[0] === 'recettes' && segments[1] != null && /^\d+$/.test(segments[1]);
+  const recipeId = isRecipe ? Number(segments[1]) : null;
+  const sub = recipeId != null ? segments[2] : undefined; // 'adapter' | 'cuisine' | undefined
+
+  const tab: Tab =
+    segments[0] === 'recettes'
+      ? 'bibliotheque'
+      : segments[0] === 'idees'
+        ? 'idees'
+        : segments[0] === 'profils'
+          ? 'profils'
+          : 'semaine';
+
+  const screen =
+    recipeId != null
+      ? sub === 'adapter'
+        ? 'adapter'
+        : sub === 'cuisine'
+          ? 'cuisine'
+          : 'recette'
+      : tab;
+
+  // Sélection « qui mange + portions » du sous-flux, portée par l'URL.
+  const params = new URLSearchParams(location.search);
+  const memberIds = (params.get('membres') ?? '')
+    .split(',')
+    .map(Number)
+    .filter((n) => Number.isFinite(n) && n > 0);
+  const servings = Number(params.get('portions'));
+  const subSelection =
+    memberIds.length > 0 && Number.isFinite(servings) && servings > 0
+      ? { memberIds, servings }
+      : undefined;
+  // Titre passé au vol par la fiche (évite un flash) — perdu au rechargement,
+  // où AdapterScreen retombe sur le titre de la résolution.
+  const navTitle = (location.state as { title?: string } | null)?.title ?? '';
+  const navResolution = (location.state as { resolution?: AdaptResolution } | null)?.resolution ?? null;
 
   useEffect(() => {
     window.scrollTo({ top: 0 });
-  }, [screen, recipeId]);
+  }, [location.pathname]);
 
-  const goTab = (t: Tab) => {
-    setRecipeId(null);
-    setSubView(null);
-    setTab(t);
+  const goTab = (t: Tab) => navigate(`/${TAB_PATH[t]}`);
+  const openRecipe = useCallback(
+    (id: number) => navigate(`/recettes/${id}`),
+    [navigate],
+  );
+
+  const goCook = (resolution: AdaptResolution) => {
+    const ids = resolution.member_verdicts.map((v) => v.member_id).join(',');
+    navigate(
+      `/recettes/${resolution.recipe_id}/cuisine?membres=${ids}&portions=${resolution.servings}`,
+      { state: { resolution } },
+    );
   };
-
-  const openRecipe = useCallback((id: number) => {
-    setSubView(null);
-    setRecipeId(id);
-  }, []);
-  const closeRecipe = useCallback(() => {
-    setSubView(null);
-    setRecipeId(null);
-  }, []);
 
   // Sur la fiche recette (écran contextuel), l'onglet Recettes reste allumé.
   const isCurrent = (t: Tab) => tab === t && (recipeId == null || t === 'bibliotheque');
@@ -158,38 +276,36 @@ export default function App() {
           theme={theme}
           onSetTheme={setTheme}
         />
-        {recipeId != null && subView == null && (
+        {screen === 'recette' && recipeId != null && (
           <RecipeScreen
             recipeId={recipeId}
             members={members}
-            onBack={closeRecipe}
-            onAdapt={(title) => setSubView({ kind: 'adapter', title })}
+            onBack={() => navigate(`/${TAB_PATH.bibliotheque}`)}
+            onAdapt={(title) => navigate(`/recettes/${recipeId}/adapter`, { state: { title } })}
           />
         )}
-        {recipeId != null && subView?.kind === 'adapter' && (
+        {screen === 'adapter' && recipeId != null && (
           <AdapterScreen
             recipeId={recipeId}
-            title={subView.title}
+            title={navTitle}
             members={members}
-            initial={subView.init}
-            onBack={() => setSubView(null)}
-            onCook={(resolution) => setSubView({ kind: 'cuisine', resolution })}
+            initial={subSelection}
+            onBack={() => navigate(`/recettes/${recipeId}`)}
+            onCook={goCook}
           />
         )}
-        {recipeId != null && subView?.kind === 'cuisine' && (
-          <CookScreen
-            resolution={subView.resolution}
+        {screen === 'cuisine' && recipeId != null && (
+          <CookRoute
+            recipeId={recipeId}
+            memberIds={memberIds}
+            servings={servings}
+            stateResolution={navResolution}
             onBack={() =>
-              setSubView({
-                kind: 'adapter',
-                title: subView.resolution.title,
-                init: {
-                  memberIds: subView.resolution.member_verdicts.map((v) => v.member_id),
-                  servings: subView.resolution.servings,
-                },
-              })
+              navigate(
+                `/recettes/${recipeId}/adapter?membres=${memberIds.join(',')}&portions=${servings}`,
+              )
             }
-            onExit={() => setSubView(null)}
+            onExit={() => navigate(`/recettes/${recipeId}`)}
           />
         )}
       </div>
