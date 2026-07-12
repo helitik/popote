@@ -252,7 +252,7 @@ nav.tabs::-webkit-scrollbar { display: none; }
 .bar i { position: absolute; inset: 0 auto 0 0; border-radius: 4px; }
 
 /* ============ RECIPE CARD ============ */
-.rcard { overflow: hidden; display: flex; flex-direction: column; transition: transform .16s, box-shadow .16s; }
+.rcard { overflow: hidden; display: flex; flex-direction: column; transition: transform .16s, box-shadow .16s; cursor: pointer; }
 .rcard:hover { transform: translateY(-3px); box-shadow: var(--shadow-lg); }
 .rphoto { height: 128px; display: grid; place-items: center; font-size: 44px; position: relative; }
 .rphoto .cam { position: absolute; right: 8px; bottom: 8px; font-size: 11px; color: rgba(255,255,255,.85); background: rgba(0,0,0,.28); padding: 3px 7px; border-radius: 7px; backdrop-filter: blur(3px); }
