@@ -5,9 +5,9 @@ key
 *.env
 
 # Conception & matériaux du foyer (docs perso, données santé, infra homelab)
-docs/
-mockup/
-seed/
+/docs/
+/mockup/
+/seed/
 
 # Outils locaux
 .gstack/

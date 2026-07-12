@@ -110,6 +110,14 @@ class LlmClient:
             )
 
         work_messages = list(messages)
+        if not use_tool:
+            # En json_object, rien n'impose le schéma : on l'énonce explicitement.
+            schema_msg = (
+                "Réponds UNIQUEMENT avec un objet JSON conforme à ce schéma JSON Schema "
+                "(noms de champs EXACTS) :\n"
+                + json.dumps(schema.model_json_schema(), ensure_ascii=False)
+            )
+            work_messages = [{"role": "system", "content": schema_msg}, *work_messages]
         last_error: str | None = None
         start = time.monotonic()
         tokens_in = tokens_out = None

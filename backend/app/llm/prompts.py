@@ -17,7 +17,9 @@ Règles :
 - `steps[].safety_alert` : note une alerte de sécurité alimentaire pertinente à l'étape
   (ex. cuisson à cœur d'un fromage au lait cru), sinon null.
 - `batch_friendly` : true si la recette se prête à une double portion réchauffée le lendemain.
-- `equipments` : appareils nécessaires (ex. "Four", "Monsieur Cuisine", "Multi Délices").
+- `equipments` : appareils nécessaires (ex. "Four", "Monsieur Cuisine", "Multi Délices",
+  "Yaourtière", "Autocuiseur") — JAMAIS les ustensiles courants (casserole, poêle,
+  saladier, fouet, spatule…).
 - `uncertain_fields` : liste des champs dont tu n'es pas sûr (illisible, deviné).
 - Si une information est absente de la source, mets null — n'invente pas.
 """

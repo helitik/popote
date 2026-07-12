@@ -6,7 +6,7 @@ l'erreur est renvoyée au modèle (retry borné, cf. app/llm/client.py).
 
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import AliasChoices, BaseModel, Field, field_validator
 
 UNIT_VALUES = (
     "g", "kg", "ml", "cl", "l", "piece", "tsp", "tbsp", "pinch",
@@ -55,8 +55,11 @@ class ExtractedIngredient(BaseModel):
 
 
 class ExtractedStep(BaseModel):
-    position: int
-    instruction: str
+    # Alias tolérants : en mode json_object le modèle dévie parfois des noms exacts.
+    position: int = Field(validation_alias=AliasChoices("position", "step_number", "number"))
+    instruction: str = Field(
+        validation_alias=AliasChoices("instruction", "description", "text")
+    )
     duration_min: int | None = None
     technique: str | None = None
     safety_alert: str | None = None
