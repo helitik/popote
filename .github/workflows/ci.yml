@@ -32,6 +32,43 @@ jobs:
       - run: uv run mypy app
       - run: uv run pytest -q
 
+  # Évals sécurité grossesse contre le vrai LLM. Ne tourne que si la variable de
+  # dépôt RUN_LLM_EVALS vaut « 1 » ET que les secrets LiteLLM sont configurés
+  # (le LiteLLM du homelab n'est pas joignable depuis les runners par défaut —
+  # en local : RUN_LLM_EVALS=1 uv run --env-file ../.env pytest -m llm_eval -v).
+  # Les tests sécurité DÉTERMINISTES (régression du prompt, fusion Adapter)
+  # tournent, eux, dans le job backend à chaque push.
+  safety-evals:
+    if: ${{ vars.RUN_LLM_EVALS == '1' }}
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: cookbook
+          POSTGRES_PASSWORD: cookbook
+          POSTGRES_DB: cookbook
+        ports: ["5433:5432"]
+        options: >-
+          --health-cmd "pg_isready -U cookbook"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      RUN_LLM_EVALS: "1"
+      LITELLM_BASE_URL: ${{ secrets.LITELLM_BASE_URL }}
+      LITELLM_API_KEY: ${{ secrets.LITELLM_API_KEY }}
+      LITELLM_MODEL_TEXT: ${{ vars.LITELLM_MODEL_TEXT || 'popote/text' }}
+      LITELLM_MODEL_IMAGE: ${{ vars.LITELLM_MODEL_IMAGE || 'popote/image' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync --frozen
+      - run: uv run pytest -m llm_eval -v
+
   frontend:
     runs-on: ubuntu-latest
     defaults:

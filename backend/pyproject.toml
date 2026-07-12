@@ -42,3 +42,6 @@ check_untyped_defs = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = [
+    "llm_eval: évals appelant le vrai LLM (RUN_LLM_EVALS=1 + .env requis)",
+]
