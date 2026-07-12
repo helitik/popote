@@ -1,0 +1,173 @@
+/** Types de l'API Popote (backend FastAPI, base `/api`). */
+
+// ── Nomenclatures ────────────────────────────────────────────────────────────
+
+export interface NomenclatureItem {
+  id: number;
+  key: string;
+  label: string;
+}
+
+export interface EquipmentCatalogItem {
+  id: number;
+  name: string;
+  type: string;
+}
+
+export interface RatingCriterion {
+  id: number;
+  key: string;
+  label: string;
+  type: string;
+  scale: string;
+  domain: string;
+  active: boolean;
+}
+
+export interface Nomenclatures {
+  states: NomenclatureItem[];
+  health_goals: NomenclatureItem[];
+  equipment_catalog: EquipmentCatalogItem[];
+  rating_criteria: RatingCriterion[];
+}
+
+// ── Foyer ────────────────────────────────────────────────────────────────────
+
+export interface Household {
+  id: number;
+  name: string;
+  target_budget: number | null;
+}
+
+export type InventoryLocation = 'fresh' | 'pantry';
+
+export interface InventoryItem {
+  id: number;
+  label: string;
+  location: InventoryLocation;
+  available: boolean;
+}
+
+export interface HouseholdEquipment {
+  id: number;
+  equipment_id: number;
+  name: string;
+  type: string;
+  active: boolean;
+}
+
+// ── Membres ──────────────────────────────────────────────────────────────────
+
+export type Diet = 'omnivore' | 'flexitarian' | 'vegetarian' | 'vegan' | 'pescatarian';
+export type Appetite = 'small' | 'normal' | 'large';
+
+export interface Member {
+  id: number;
+  name: string;
+  diet: Diet;
+  appetite: Appetite;
+  free_notes: string | null;
+  state_ids: number[];
+  goal_ids: number[];
+}
+
+export interface MemberInput {
+  name: string;
+  diet: Diet;
+  appetite: Appetite;
+  free_notes: string | null;
+  state_ids: number[];
+  goal_ids: number[];
+}
+
+// ── Recettes ─────────────────────────────────────────────────────────────────
+
+export type DishType = 'main' | 'starter' | 'apero' | 'dessert' | 'cake';
+export type Suitability = 'ok' | 'adaptable' | 'not_ok';
+
+export interface RecipeBadge {
+  member_id: number | null;
+  scope: string;
+  suitability: Suitability;
+  justification: string | null;
+}
+
+export interface RecipeCard {
+  id: number;
+  title: string;
+  dish_type: DishType;
+  prep_time_min: number | null;
+  cook_time_min: number | null;
+  base_servings: number | null;
+  status: string;
+  origin: string;
+  batch_friendly: boolean;
+  household_verdict: string;
+  photo_url: string | null;
+  tags: string[];
+  badges: RecipeBadge[];
+  equilibre: string | null;
+}
+
+export interface RecipeListResponse {
+  items: RecipeCard[];
+  total: number;
+  page: number;
+  pages: number;
+  counts_by_type: Partial<Record<DishType, number>>;
+  total_all: number;
+}
+
+export interface Ingredient {
+  id: number;
+  original_label: string;
+  canonical_name: string;
+  quantity: number | null;
+  unit: string;
+  optional: boolean;
+  group_label: string | null;
+}
+
+export interface Step {
+  id: number;
+  position: number;
+  instruction: string;
+  duration_min: number | null;
+  technique: string | null;
+  safety_alert: string | null;
+}
+
+export interface Tip {
+  id: number;
+  content: string;
+  origin: string;
+  added_on: string | null;
+}
+
+export interface Photo {
+  id: number;
+  url: string;
+  is_primary: boolean;
+  caption: string | null;
+  origin: string;
+}
+
+export interface Rating {
+  criterion_key: string;
+  criterion_label: string;
+  scale: string;
+  domain: string;
+  value: string;
+  justification: string | null;
+}
+
+export interface RecipeDetail extends RecipeCard {
+  description: string | null;
+  difficulty: string | null;
+  ingredients: Ingredient[];
+  steps: Step[];
+  tips: Tip[];
+  photos: Photo[];
+  equipments: string[];
+  ratings: Rating[];
+}
