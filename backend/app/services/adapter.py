@@ -103,13 +103,9 @@ def _merge_substitutions(
                 if source not in current.sources:
                     current.sources.append(source)
             elif candidate.category == "safety" and current.category != "safety":
-                candidate.sources = [*current.sources, source]
-                merged[key] = candidate
-            elif current.category == "safety":
-                continue  # la substitution sécurité déjà retenue prime
-            else:
-                if source not in current.sources:
-                    current.sources.append(source)
+                merged[key] = candidate  # la perdante visait un autre `to` : sa
+                # source n'est pas reprise (attribution sinon trompeuse)
+            # sinon : cibles différentes, la première retenue reste seule créditée
     return list(merged.values())
 
 
@@ -132,9 +128,10 @@ def _dedupe_by_ingredient(
         current = kept[index]
         winner = sub if sub.category == "safety" and current.category != "safety" else current
         loser = current if winner is sub else sub
-        for source in loser.sources:
-            if source not in winner.sources:
-                winner.sources.append(source)
+        if _fold(winner.to_label) == _fold(loser.to_label):  # même intention :
+            for source in loser.sources:  # les sources se cumulent
+                if source not in winner.sources:
+                    winner.sources.append(source)
         kept[index] = winner
     return kept
 
