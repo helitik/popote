@@ -26,3 +26,4 @@ dist/
 .ruff_cache/
 backend/media/
 seed/out/
+NOTES-SESSION.md
