@@ -20,7 +20,7 @@ export const DISH_TYPE_ORDER: DishType[] = ['main', 'starter', 'dessert', 'cake'
 export function originLabel(origin: string): string {
   switch (origin) {
     case 'paper':
-      return 'origine papier (scanné)';
+      return 'origine livre de recettes';
     case 'brief':
       return 'créée par brief';
     case 'ai_suggested':
