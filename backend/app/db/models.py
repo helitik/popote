@@ -25,6 +25,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
 )
+from pgvector.sqlalchemy import Vector
 from sqlalchemy import Enum as SAEnum
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -188,6 +189,7 @@ class AiFunction(enum.StrEnum):
     adaptation = "adaptation"
     proposal = "proposal"
     week_plan = "week_plan"
+    embedding = "embedding"
 
 
 # ── Foyer et profils ─────────────────────────────────────────────────────────
@@ -297,6 +299,13 @@ class Recipe(Base):
     source_scan_id: Mapped[int | None] = mapped_column(ForeignKey("source_scan.id"))
     page_start: Mapped[int | None] = mapped_column(SmallInteger)
     page_end: Mapped[int | None] = mapped_column(SmallInteger)
+    # Anti-doublon des propositions (session 3) : vecteur sans dimension figée —
+    # le modèle d'embedding est un alias LiteLLM interchangeable, et à l'échelle
+    # d'un foyer le scan exact suffit (pas d'index pgvector).
+    embedding: Mapped[list[float] | None] = mapped_column(Vector())
+    # Métadonnées d'une candidate IA (why / suitable_for / caveats), affichées
+    # dans Idées tant que la recette est `proposed`.
+    proposal_meta: Mapped[dict | None] = mapped_column(JSONB)
     created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=_now)
     approved_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
     approved_by: Mapped[str | None] = mapped_column(String(80))

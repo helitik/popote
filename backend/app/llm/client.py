@@ -193,6 +193,44 @@ class LlmClient:
             )
             raise
 
+    # ── Embeddings ───────────────────────────────────────────────────────
+
+    def embed(self, texts: list[str], *, db: Session | None = None) -> list[list[float]]:
+        """Vectorise `texts` via l'alias d'embedding (anti-doublon des propositions).
+
+        Un appel groupé pour tout le lot ; journalisé dans ai_call_log comme les
+        autres appels (les textes en entrée, jamais les vecteurs en sortie —
+        volumétrie inutile, seule la réussite et le coût comptent).
+        """
+        s = self.settings
+        if not s.litellm_model_embedding:
+            raise LlmError("LITELLM_MODEL_EMBEDDING non configuré (alias embedding LiteLLM)")
+        start = time.monotonic()
+        messages = [{"role": "user", "content": t} for t in texts]
+        try:
+            resp = self._http.post(
+                "/v1/embeddings",
+                json={"model": s.litellm_model_embedding, "input": texts},
+            )
+            resp.raise_for_status()
+            data = resp.json()
+            usage = data.get("usage") or {}
+            vectors = [row["embedding"] for row in sorted(data["data"], key=lambda r: r["index"])]
+            if len(vectors) != len(texts):
+                raise LlmError(f"Embedding : {len(vectors)} vecteurs pour {len(texts)} textes")
+            self._log(
+                db, AiFunction.embedding, s.litellm_model_embedding, None, messages,
+                {"vectors": len(vectors), "dimension": len(vectors[0]) if vectors else 0},
+                None, usage.get("prompt_tokens"), None, start,
+            )
+            return vectors
+        except Exception as e:
+            self._log(
+                db, AiFunction.embedding, s.litellm_model_embedding, None, messages,
+                None, str(e), None, None, start,
+            )
+            raise
+
     def _log(
         self,
         db: Session | None,
