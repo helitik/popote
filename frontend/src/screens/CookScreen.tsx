@@ -241,12 +241,11 @@ export function CookScreen({ resolution, loading, onServings, onBack, onExit }: 
 
           {resolution.warnings.length > 0 && (
             <div className="callout warn" style={{ margin: '6px 0 10px' }}>
-              <span className="i">⚠</span>
-              <div>
+              <ul style={{ margin: 0, paddingLeft: 18, display: 'grid', gap: 5 }}>
                 {resolution.warnings.map((w) => (
-                  <div key={w}>{w}</div>
+                  <li key={w}>{w}</li>
                 ))}
-              </div>
+              </ul>
             </div>
           )}
 
