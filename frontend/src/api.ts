@@ -4,6 +4,7 @@ import type {
   AdaptResolution,
   BriefCreateResult,
   DishType,
+  FreedReason,
   GenerateIdeasResult,
   HouseholdVerdict,
   Household,
@@ -12,16 +13,19 @@ import type {
   Job,
   InventoryItem,
   InventoryLocation,
+  MealOut,
   Member,
   MemberInput,
   Nomenclatures,
   Photo,
+  PlanRecipe,
   RecipeCard,
   RecipeDetail,
   RecipeEditResult,
   RecipeListResponse,
   RecipeManualEdit,
   Tip,
+  WeekPlanOut,
 } from './types';
 
 const BASE = '/api';
@@ -38,6 +42,8 @@ export class ApiError extends Error {
   constructor(
     public status: number,
     message: string,
+    /** `detail` brut du backend quand il est structuré (ex. 404 « riche » de GET /plans). */
+    public detail: unknown = null,
   ) {
     super(message);
     this.name = 'ApiError';
@@ -54,14 +60,16 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   }
   networkListener?.(false);
   if (!res.ok) {
-    let detail = res.statusText;
+    let message = res.statusText;
+    let detail: unknown = null;
     try {
       const body = (await res.json()) as { detail?: unknown };
-      if (typeof body.detail === 'string') detail = body.detail;
+      detail = body.detail ?? null;
+      if (typeof body.detail === 'string') message = body.detail;
     } catch {
       /* corps non JSON — on garde statusText */
     }
-    throw new ApiError(res.status, detail);
+    throw new ApiError(res.status, message, detail);
   }
   if (res.status === 204) return undefined as T;
   return (await res.json()) as T;
@@ -198,6 +206,30 @@ export const editRecipeByPrompt = (id: number, prompt: string) =>
     Sur une recette approuvée, notation + adaptations repartent en arrière-plan. */
 export const updateRecipeManual = (id: number, payload: RecipeManualEdit) =>
   request<RecipeEditResult>(`/recipes/${id}`, json('PUT', payload));
+
+// ── Planning de semaine ──────────────────────────────────────────────────────
+
+/** La semaine commençant `start` (un lundi) — sans argument : la semaine
+    courante. 404 « riche » si aucun plan (detail = PlanMissingDetail). */
+export const getPlan = (start?: string) =>
+  request<WeekPlanOut>(`/plans${start ? `?start=${start}` : ''}`);
+
+/** Les ≤ 4 plats présélectionnés du picker « ✏️ Modifier » (sélection code). */
+export const getMealSuggestions = (mealId: number) =>
+  request<PlanRecipe[]>(`/plans/meals/${mealId}/suggestions`);
+
+/** Change le plat d'un repas — le tup J+1 est recalé côté serveur.
+    409 si jour passé, 422 si recette invalide. */
+export const changeMeal = (mealId: number, recipeId: number) =>
+  request<MealOut>(`/plans/meals/${mealId}`, json('PATCH', { recipe_id: recipeId }));
+
+/** Libère un soir (ou marque un repas passé « non réalisé ») — réversible. */
+export const freeMeal = (mealId: number, payload: { reason?: FreedReason; comment?: string }) =>
+  request<MealOut>(`/plans/meals/${mealId}/free`, json('POST', payload));
+
+/** ↺ Rétablir : annule la libération, le repas reprend sa recette. */
+export const unfreeMeal = (mealId: number) =>
+  request<MealOut>(`/plans/meals/${mealId}/unfree`, json('POST', {}));
 
 export function uploadRecipePhoto(recipeId: number, file: File, caption?: string): Promise<Photo> {
   const form = new FormData();

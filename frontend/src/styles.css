@@ -561,6 +561,53 @@ textarea.addbrief { min-height: 108px; resize: vertical; line-height: 1.5; }
 .photo-drop:hover { border-color: var(--brand); color: var(--brand); }
 .photo-drop.filled { border-style: solid; border-color: var(--ok); color: var(--ok); background: var(--ok-soft); }
 
+/* ============ SEMAINE (planning hebdo) ============ */
+.week-nav { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+.week-nav .wlabel { text-align: center; font-family: var(--serif); font-size: 16px; font-weight: 600; }
+.week-nav .wlabel small { display: block; font-family: var(--sans); font-size: 12px; font-weight: 500; color: var(--ink-faint); margin-top: 1px; }
+
+.summary-bar { display: flex; gap: 10px; flex-wrap: wrap; padding: 14px 16px; align-items: center; }
+
+.week { display: grid; gap: 12px; }
+.day { padding: 13px 16px; display: flex; flex-direction: column; }
+.day.past { opacity: .5; }
+.day.today { box-shadow: inset 4px 0 0 0 var(--brand), var(--shadow); border-color: color-mix(in srgb, var(--brand) 40%, var(--line)); }
+.day-eyebrow { font-family: var(--sans); font-size: 11px; font-weight: 650; letter-spacing: .03em; color: var(--brand); text-transform: uppercase; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.day-eyebrow small { color: var(--ink-faint); font-weight: 500; text-transform: none; letter-spacing: 0; }
+.today-badge { display: inline-block; font-family: var(--sans); font-size: 10px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: #fff; background: var(--brand-fill); padding: 1px 7px; border-radius: 999px; }
+
+.meal-row { display: grid; grid-template-columns: 58px 1fr; gap: 14px; align-items: start; }
+.meal-row + .meal-row { border-top: 1px dashed var(--line); margin-top: 11px; padding-top: 11px; }
+.photo-thumb { width: 58px; height: 58px; border-radius: 11px; display: grid; place-items: center; font-size: 27px; position: relative; overflow: hidden; }
+.photo-thumb > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.meal-content { display: flex; flex-direction: column; justify-content: center; min-width: 0; min-height: 58px; }
+.meal-kicker { font-size: 10px; letter-spacing: .06em; text-transform: uppercase; font-weight: 700; color: var(--ink-faint); margin-bottom: 4px; display: flex; align-items: center; gap: 6px; }
+.meal-kicker.midi-k { color: var(--accent); }
+@media (max-width: 640px) { .meal-row { grid-template-columns: 46px 1fr; gap: 12px; } .photo-thumb { width: 46px; height: 46px; font-size: 22px; } .meal-content { min-height: 46px; } }
+.dish { font-size: 15px; font-weight: 600; color: var(--ink); }
+.cooked { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--ink-faint); }
+
+.mini-btn { border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink-soft); border-radius: 8px; font-size: 12px; font-weight: 600; height: 30px; padding: 0 11px; line-height: 1; display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
+.mini-btn:hover { border-color: var(--brand); color: var(--brand); }
+
+/* pouces 👍/👎 (noter un dîner passé) */
+.thumb { font-size: 14px; padding: 0 9px; }
+.thumb.sel-up { background: var(--ok-fill); border-color: var(--ok-fill); color: #fff; }
+.thumb.sel-down { background: var(--bad); border-color: var(--bad); color: #fff; }
+.thumb.sel-up:hover, .thumb.sel-down:hover { color: #fff; }
+
+/* items du picker « ✏️ Modifier » (suggestions + bibliothèque) */
+.alt { display: grid; grid-template-columns: 46px 1fr auto; gap: 14px; align-items: center; padding: 11px 12px; border: 1px solid var(--line); border-radius: 12px; transition: border-color .14s, background .14s; }
+.alt:hover { border-color: var(--brand); background: var(--surface-2); }
+.alt .em { width: 46px; height: 46px; border-radius: 10px; display: grid; place-items: center; font-size: 24px; position: relative; overflow: hidden; }
+.alt .em > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.alt .t { font-weight: 600; font-size: 14.5px; }
+.alt .meta { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 5px; }
+@media (max-width: 560px) { .alt { grid-template-columns: 46px 1fr; } .alt .btn { grid-column: 1 / -1; justify-content: center; } }
+
+/* choix unique de la popin « Libérer » — la chip retenue passe en aplat brand */
+.reasons .reason-chip[aria-pressed="true"] { background: var(--brand-fill); color: #fff; border-color: var(--brand-fill); }
+
 /* ============ DIVERS ============ */
 .pill-count { background: var(--brand); color: #fff; border-radius: 999px; font-size: 11px; padding: 1px 7px; font-weight: 700; margin-left: 5px; }
 a.link { color: var(--brand); text-decoration: none; font-weight: 600; }

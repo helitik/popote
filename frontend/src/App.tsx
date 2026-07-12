@@ -294,7 +294,7 @@ export default function App() {
       </div>
 
       <div className="app">
-        <WeekScreen active={screen === 'semaine'} />
+        <WeekScreen active={screen === 'semaine'} onOpenRecipe={openRecipe} />
         <LibraryScreen
           active={screen === 'bibliotheque'}
           members={members}

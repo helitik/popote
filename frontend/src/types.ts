@@ -317,6 +317,69 @@ export interface Job {
   finished_at: string | null;
 }
 
+// ── Planning de semaine (GET /plans) ─────────────────────────────────────────
+
+export type WeekDayName =
+  | 'monday'
+  | 'tuesday'
+  | 'wednesday'
+  | 'thursday'
+  | 'friday'
+  | 'saturday'
+  | 'sunday';
+
+export type PlanMealType = 'dinner' | 'leftover_lunch';
+export type LeftoverRole = 'makes_leftovers' | 'eats_leftovers' | 'dedicated_lunch';
+export type FreedReason = 'leftovers' | 'fast_food' | 'restaurant' | 'other_recipe';
+
+/** Recette telle que vue par le planning (carte réduite). */
+export interface PlanRecipe {
+  id: number;
+  title: string;
+  dish_type: DishType;
+  batch_friendly: boolean;
+  household_verdict: string;
+  total_time_min: number | null;
+  photo_url: string | null;
+  tags: string[];
+}
+
+export interface MealOut {
+  id: number;
+  day: WeekDayName;
+  date: string; // YYYY-MM-DD
+  meal_type: PlanMealType;
+  leftover_role: LeftoverRole | null;
+  freed: boolean;
+  freed_reason: FreedReason | null;
+  comment: string | null;
+  source_meal_id: number | null;
+  why: string | null;
+  /** Nulle sur un tup « à choisir » (créé après un changement de dîner). */
+  recipe: PlanRecipe | null;
+}
+
+export interface WeekPlanOut {
+  id: number;
+  start_date: string; // lundi, YYYY-MM-DD
+  end_date: string;
+  variety_score: number | null; // 0–1
+  variety_justification: string | null;
+  orientation: string | null;
+  prev_start: string | null; // navigation ← historique
+  next_start: string | null; // navigation → semaine prévue
+  /** Trié chronologiquement : pour un même jour, le midi (tup) avant le dîner. */
+  meals: MealOut[];
+}
+
+/** `detail` du 404 « riche » de GET /plans — l'état vide reste navigable. */
+export interface PlanMissingDetail {
+  message: string;
+  start_date: string;
+  prev_start: string | null;
+  next_start: string | null;
+}
+
 export interface RecipeDetail extends RecipeCard {
   description: string | null;
   difficulty: string | null;
