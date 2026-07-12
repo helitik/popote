@@ -7,6 +7,10 @@ import { formatQuantity, plural } from '../ui';
 
 interface Props {
   resolution: AdaptResolution;
+  /** Résolution en cours de rechargement (changement de portions). */
+  loading: boolean;
+  /** Changement de portions : re-résolution serveur (prorata), progression conservée. */
+  onServings: (n: number) => void;
   onBack: () => void;
   /** Sortie du flux (popin de fin fermée ou enregistrée) : retour à la fiche. */
   onExit: () => void;
@@ -21,7 +25,7 @@ function mmss(totalSeconds: number): string {
   return `${m}:${String(s).padStart(2, '0')}`;
 }
 
-export function CookScreen({ resolution, onBack, onExit }: Props) {
+export function CookScreen({ resolution, loading, onServings, onBack, onExit }: Props) {
   const steps = [...resolution.steps].sort((a, b) => a.position - b.position);
   const [doneSteps, setDoneSteps] = useState<ReadonlySet<number>>(new Set());
   const [checkedIngs, setCheckedIngs] = useState<ReadonlySet<number>>(new Set());
@@ -187,12 +191,37 @@ export function CookScreen({ resolution, onBack, onExit }: Props) {
         style={{ gridTemplateColumns: '.82fr 1.18fr', gap: 24 }}
       >
         <div className="card" style={{ padding: 18, alignSelf: 'start' }}>
-          <h3 style={{ fontSize: 15, marginBottom: 12 }}>
-            🧺 Ingrédients{' '}
-            <span className="faint" style={{ fontWeight: 400, fontSize: 13 }}>
-              · {plural(resolution.servings, 'portion')}
-            </span>
-          </h3>
+          <div className="row between" style={{ marginBottom: 12, gap: 8 }}>
+            <h3 style={{ fontSize: 15 }}>
+              🧺 Ingrédients{' '}
+              <span className="faint" style={{ fontWeight: 400, fontSize: 13 }}>
+                · {plural(resolution.servings, 'portion')}
+              </span>
+            </h3>
+            <div className="portions">
+              {loading && (
+                <span
+                  className="spinner"
+                  style={{ width: 14, height: 14, borderWidth: 2, marginRight: 4 }}
+                  aria-label="Quantités en cours d'ajustement"
+                />
+              )}
+              <button
+                aria-label="Une portion de moins"
+                disabled={resolution.servings <= 1}
+                onClick={() => onServings(resolution.servings - 1)}
+              >
+                −
+              </button>
+              <button
+                aria-label="Une portion de plus"
+                disabled={resolution.servings >= 8}
+                onClick={() => onServings(resolution.servings + 1)}
+              >
+                +
+              </button>
+            </div>
+          </div>
           {ingredientRows.length > 0 ? (
             ingredientRows
           ) : (

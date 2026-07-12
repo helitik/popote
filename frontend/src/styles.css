@@ -467,7 +467,8 @@ textarea.addbrief { min-height: 108px; resize: vertical; line-height: 1.5; }
 .av.m-b { background: var(--member-b-fill); }
 
 .portions { display: flex; align-items: center; gap: 6px; margin-left: auto; }
-.portions button { width: 30px; height: 30px; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--surface); font-size: 16px; color: var(--ink); }
+.portions button { width: 30px; height: 30px; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--surface); font-size: 16px; color: var(--ink); cursor: pointer; }
+.portions button:disabled { opacity: .35; cursor: default; }
 .portions .val { font-weight: 700; min-width: 22px; text-align: center; font-variant-numeric: tabular-nums; }
 
 .subs { display: grid; gap: 0; }

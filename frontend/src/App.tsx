@@ -42,6 +42,7 @@ function CookRoute({
   memberIds,
   servings,
   stateResolution,
+  onServings,
   onBack,
   onExit,
 }: {
@@ -49,11 +50,13 @@ function CookRoute({
   memberIds: number[];
   servings: number;
   stateResolution: AdaptResolution | null;
+  onServings: (n: number) => void;
   onBack: () => void;
   onExit: () => void;
 }) {
   const [res, setRes] = useState<AdaptResolution | null>(stateResolution);
   const [error, setError] = useState(false);
+  const [loading, setLoading] = useState(false);
   const idsKey = memberIds.join(',');
   const derivable = memberIds.length > 0 && Number.isFinite(servings) && servings > 0;
 
@@ -68,13 +71,20 @@ function CookRoute({
     }
     let cancelled = false;
     setError(false);
+    setLoading(true);
     api
       .adaptRecipe(recipeId, idsKey.split(',').map(Number), servings)
       .then((r) => {
-        if (!cancelled) setRes(r);
+        if (!cancelled) {
+          setRes(r);
+          setLoading(false);
+        }
       })
       .catch(() => {
-        if (!cancelled) setError(true);
+        if (!cancelled) {
+          setError(true);
+          setLoading(false);
+        }
       });
     return () => {
       cancelled = true;
@@ -106,7 +116,15 @@ function CookRoute({
     );
   }
 
-  return <CookScreen resolution={res} onBack={onBack} onExit={onExit} />;
+  return (
+    <CookScreen
+      resolution={res}
+      loading={loading}
+      onServings={onServings}
+      onBack={onBack}
+      onExit={onExit}
+    />
+  );
 }
 
 export default function App() {
@@ -300,6 +318,12 @@ export default function App() {
             memberIds={memberIds}
             servings={servings}
             stateResolution={navResolution}
+            onServings={(n) =>
+              navigate(
+                `/recettes/${recipeId}/cuisine?membres=${memberIds.join(',')}&portions=${n}`,
+                { replace: true },
+              )
+            }
             onBack={() =>
               navigate(
                 `/recettes/${recipeId}/adapter?membres=${memberIds.join(',')}&portions=${servings}`,
