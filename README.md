@@ -70,6 +70,37 @@ uv run --env-file ../.env python -m app.cli llm-test            # alias texte
 uv run --env-file ../.env python -m app.cli llm-test --image p.png  # alias vision
 ```
 
+## Pipeline d'intelligence (notation + adaptations)
+
+À l'entrée d'une recette en bibliothèque (création par brief, seed, édition par
+prompt), un job d'arrière-plan la **note** sur les critères actifs du catalogue
+(A–E justifiés) et génère les **adaptations par membre + foyer** (`suitability`
+`ok`/`adaptable`/`not_ok`, substitutions, justifications) qui alimentent les
+badges « pour qui ça marche ». Un changement d'états/objectifs d'un membre
+re-juge toute la bibliothèque. Suivi des jobs : `GET /api/admin/jobs`.
+
+```bash
+# Backfill/re-jugement manuel (depuis backend/)
+uv run --env-file ../.env python -m app.cli pipeline-backfill --recipe-ids 3 7   # ciblé
+uv run --env-file ../.env python -m app.cli pipeline-backfill --only-missing     # le reste
+```
+
+L'écran **Adapter** ne fait aucun appel LLM : il résout les adaptations
+stockées selon « qui mange » (fusion, `safety` prime, prorata des portions).
+
+## Évals sécurité
+
+Les tests déterministes (régression du prompt d'adaptation, fusion Adapter)
+tournent à chaque CI. Le jeu d'évals contre le vrai LLM (lait cru, saumon fumé,
+tartare, tiramisu, œuf cru…) se lance à la demande :
+
+```bash
+RUN_LLM_EVALS=1 uv run --env-file ../.env pytest -m llm_eval -v
+```
+
+En CI, le job `safety-evals` ne tourne que si la variable de dépôt
+`RUN_LLM_EVALS` vaut `1` (LiteLLM joignable + secrets configurés).
+
 ## Seed offline (amorçage de la bibliothèque)
 
 Les scans (privés, non versionnés) sont traités hors application :
@@ -94,6 +125,7 @@ Stack Docker Compose (Portainer « Git repository », images buildées sur l'hô
 
 ## Statut
 
-🚧 En développement — session 1 « Fondations » : socle, profils, seed offline,
-bibliothèque. Ce dépôt contient le code de l'application ; les documents de
+🚧 En développement — session 2 « Intelligence » : création par brief,
+notation, adaptations par profil, Adapter sans LLM, mode cuisine, évals
+sécurité. Ce dépôt contient le code de l'application ; les documents de
 conception et les données du foyer restent privés.
