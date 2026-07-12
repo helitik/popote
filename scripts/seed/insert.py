@@ -21,6 +21,7 @@ import argparse
 import datetime as dt
 import hashlib
 import json
+import re
 from pathlib import Path
 
 from common import REPO_ROOT  # noqa: I001 — bootstrap sys.path avant les imports app
@@ -78,6 +79,21 @@ def find_or_create_ingredient(db: Session, canonical_name: str, cache: dict) -> 
         db.flush()
     cache[key] = ing
     return ing
+
+
+# Ustensiles/contenants courants que le modèle glisse parfois malgré la consigne :
+# ils ne sont ni des appareils du foyer ni des filtres de bibliothèque pertinents.
+_UTENSIL_PATTERNS = re.compile(
+    r"^(casserole|poele|poêle|sauteuse|saladier|fouet|spatule|couteau|planche|passoire"
+    r"|bol|verre|cuillere|cuillère|louche|rouleau|refrigerateur|réfrigérateur|frigo"
+    r"|congelateur|congélateur|cocotte|marmite|faitout"
+    r"|moule.*|plat .*|ramequin.*|terrine|pot.*|bocaux?|balance)$",
+    re.IGNORECASE,
+)
+
+
+def is_utensil(name: str) -> bool:
+    return bool(_UTENSIL_PATTERNS.match(name.strip()))
 
 
 def find_or_create_equipment(db: Session, name: str, cache: dict) -> Equipment:
@@ -182,6 +198,7 @@ def insert_pdf_dir(db: Session, pdf_dir: Path, drive_map: dict, approved_by: str
         recipe.equipments = [
             RecipeEquipment(equipment_id=find_or_create_equipment(db, e, caches["eq"]).id)
             for e in dict.fromkeys(extraction.equipments)
+            if not is_utensil(e)
         ]
         recipe.tags = [
             RecipeTag(tag_id=find_or_create_tag(db, t, caches["tag"]).id)

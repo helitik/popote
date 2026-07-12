@@ -20,9 +20,11 @@ import argparse
 import base64
 import datetime as dt
 import json
+import re
 import subprocess
 import tempfile
 import time
+import unicodedata
 from pathlib import Path
 
 from common import REPO_ROOT, slugify  # noqa: I001 — bootstrap sys.path avant les imports app
@@ -36,6 +38,18 @@ from app.schemas.extraction import SeedExtractionResult
 BATCH_SIZE = 5
 OVERLAP = 1
 DPI = 110
+
+_STOPWORDS = r"\b(recette|de|la|le|du|des|d|par|a|au|aux|et|pour)\b"
+
+
+def dedup_key(title: str) -> str:
+    """Clé de dédoublonnage entre lots chevauchants : accents, stopwords et
+    préfixes « Recette de… » neutralisés (le modèle varie le titre d'un lot à l'autre)."""
+    s = unicodedata.normalize("NFD", title.lower())
+    s = "".join(c for c in s if unicodedata.category(c) != "Mn")
+    s = re.sub(r"[^a-z0-9]+", " ", s)
+    s = re.sub(_STOPWORDS, " ", s)
+    return " ".join(s.split())
 
 
 def render_pages(pdf: Path, workdir: Path) -> list[Path]:
@@ -121,7 +135,7 @@ def extract_pdf(client: LlmClient, pdf: Path, out_root: Path) -> dict:
             latency = round(time.monotonic() - start, 1)
             fresh = []
             for r in result.recipes:
-                key = slugify(r.title)
+                key = dedup_key(r.title)
                 if key in seen_titles:  # doublon dû au chevauchement de lots
                     continue
                 seen_titles.add(key)
