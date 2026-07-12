@@ -107,7 +107,6 @@ export interface RecipeCard {
   tags: string[];
   badges: RecipeBadge[];
   equilibre: string | null;
-  needs_review: boolean;
 }
 
 export interface RecipeListResponse {
@@ -228,7 +227,7 @@ export interface AdaptResolution {
   missing_members: number[];
 }
 
-/** Réponse de POST /recipes (création par brief, LLM). */
+/** Réponse de POST /recipes (création par brief, LLM) — fiche `proposed`. */
 export interface BriefCreateResult {
   id: number;
   title: string;
@@ -236,20 +235,30 @@ export interface BriefCreateResult {
   ingredient_count: number;
   uncertain_fields: string[];
   photo_analyzed: boolean;
-  pipeline_job_id: number;
 }
 
-/** Réponse de POST /recipes/{id}/edit (fiche régénérée par prompt). */
+/** Réponse de POST /recipes/{id}/edit (fiche régénérée par prompt).
+    `pipeline_job_id` est nul sur une fiche encore proposée (pipeline différé). */
 export interface RecipeEditResult {
   id: number;
   title: string;
   uncertain_fields: string[];
-  pipeline_job_id: number;
+  pipeline_job_id: number | null;
+}
+
+/** Recette `proposed` en attente de décision (onglet Idées). */
+export interface IdeaCard {
+  id: number;
+  title: string;
+  dish_type: DishType;
+  origin: string;
+  created_at: string;
 }
 
 export interface RecipeDetail extends RecipeCard {
   description: string | null;
   difficulty: string | null;
+  rejection_reason: string | null;
   ingredients: Ingredient[];
   steps: Step[];
   tips: Tip[];

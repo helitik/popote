@@ -293,7 +293,7 @@ export default function App() {
           equipment={equipment}
           onOpenRecipe={openRecipe}
         />
-        <IdeasScreen active={screen === 'idees'} />
+        <IdeasScreen active={screen === 'idees'} onOpenRecipe={openRecipe} />
         <ProfilesScreen
           active={screen === 'profils'}
           household={household}

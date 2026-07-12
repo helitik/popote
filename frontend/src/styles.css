@@ -525,6 +525,21 @@ textarea.addbrief { min-height: 108px; resize: vertical; line-height: 1.5; }
 
 @media (max-width: 760px) { #cuisineGrid { grid-template-columns: 1fr !important; } }
 
+/* ============ PROPOSITIONS (Idées & barre de relecture de la fiche) ============ */
+.prop-why { background: var(--brand-soft); color: var(--brand-ink); padding: 8px 11px; border-radius: 9px; font-size: 12.5px; }
+.prop-actions { flex-wrap: wrap; }
+.rcard.approved { border-color: var(--ok); }
+.rcard.refused { opacity: .5; filter: grayscale(.6); }
+
+/* barre de relecture d'une recette proposée, en tête de sa fiche */
+.prop-review { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+  background: var(--brand-soft); border: 1px solid color-mix(in srgb, var(--brand) 32%, transparent);
+  border-radius: var(--radius); padding: 13px 16px; margin-bottom: 16px; }
+.prop-review .pr-info { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; flex: 1 1 340px; }
+.prop-review .pr-text { font-size: 12.5px; color: var(--brand-ink); max-width: 62ch; }
+.prop-review .pr-actions { display: flex; gap: 8px; flex: none; }
+.prop-review .verdict-line { flex: 1 1 100%; }
+
 /* ============ VERDICT DU FOYER & POPIN DE FIN ============ */
 .verdict-line { display: flex; align-items: center; gap: 8px; padding: 9px 11px; border-radius: 9px; font-size: 13px; font-weight: 600; }
 .verdict-line.ok { background: var(--ok-soft); color: var(--ok); }

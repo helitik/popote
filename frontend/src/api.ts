@@ -7,6 +7,7 @@ import type {
   HouseholdVerdict,
   Household,
   HouseholdEquipment,
+  IdeaCard,
   InventoryItem,
   InventoryLocation,
   Member,
@@ -141,8 +142,21 @@ export const getRecipe = (id: number) => request<RecipeDetail>(`/recipes/${id}`)
 
 export const patchRecipe = (
   id: number,
-  patch: { batch_friendly?: boolean; reviewed_by?: string; household_verdict?: HouseholdVerdict },
+  patch: { batch_friendly?: boolean; household_verdict?: HouseholdVerdict },
 ) => request<RecipeCard>(`/recipes/${id}`, json('PATCH', patch));
+
+// ── Idées : propositions à trancher (briefs, puis candidates du cron) ────────
+
+export const listIdeas = () => request<IdeaCard[]>('/ideas');
+
+/** proposed → approved : entre en bibliothèque, le pipeline notation +
+    adaptations démarre en arrière-plan. */
+export const approveRecipe = (id: number) =>
+  request<RecipeCard>(`/recipes/${id}/approve`, json('POST', {}));
+
+/** proposed → rejected, motif optionnel. Aucun appel LLM. */
+export const rejectRecipe = (id: number, reason?: string) =>
+  request<RecipeCard>(`/recipes/${id}/reject`, json('POST', reason ? { reason } : {}));
 
 /** Résolution d'adaptation : qui mange + portions → recette adaptée & validée. */
 export function adaptRecipe(
@@ -156,8 +170,8 @@ export function adaptRecipe(
   return request<AdaptResolution>(`/recipes/${id}/adapt?${search.toString()}`);
 }
 
-/** Création par brief : brief et/ou photo(s) d'appui → fiche rédigée et titrée
-    par le LLM (1-3 min). */
+/** Création par brief : brief et/ou photo(s) d'appui → fiche `proposed` rédigée
+    et titrée par le LLM (1-3 min), à approuver ensuite. */
 export function createRecipeByBrief(brief: string, photos: File[]): Promise<BriefCreateResult> {
   const form = new FormData();
   if (brief) form.append('brief', brief);

@@ -1,8 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 
 import * as api from '../api';
-import type { BriefCreateResult } from '../types';
-import { DISH_TYPES, photoFor } from '../ui';
 import { Modal } from './Modal';
 
 const MAX_PHOTOS = 4;
@@ -19,12 +17,13 @@ interface PickedPhoto {
   url: string; // object URL d'aperçu, révoqué au retrait / à la fermeture
 }
 
-type Phase = 'form' | 'loading' | 'done' | 'error';
+type Phase = 'form' | 'loading' | 'error';
 
 interface Props {
   onClose: () => void;
-  /** La fiche est créée côté serveur : la bibliothèque doit se recharger. */
+  /** La fiche est créée côté serveur : les listes doivent se recharger. */
   onCreated: () => void;
+  /** Ouvre la fiche générée — elle porte les actions Approuver / Éditer / Refuser. */
   onOpenRecipe: (id: number) => void;
 }
 
@@ -32,7 +31,6 @@ export function AddRecipeModal({ onClose, onCreated, onOpenRecipe }: Props) {
   const [brief, setBrief] = useState('');
   const [photos, setPhotos] = useState<PickedPhoto[]>([]);
   const [phase, setPhase] = useState<Phase>('form');
-  const [result, setResult] = useState<BriefCreateResult | null>(null);
   const [errorMsg, setErrorMsg] = useState('');
   const [hadPhotos, setHadPhotos] = useState(false);
   const briefRef = useRef<HTMLTextAreaElement>(null);
@@ -82,8 +80,9 @@ export function AddRecipeModal({ onClose, onCreated, onOpenRecipe }: Props) {
       )
       .then((res) => {
         onCreated();
-        setResult(res);
-        setPhase('done');
+        // Le cas nominal se règle en un clic : la fiche s'ouvre directement,
+        // avec ses actions Approuver / Éditer / Refuser.
+        onOpenRecipe(res.id);
       })
       .catch((err: unknown) => {
         setErrorMsg(err instanceof Error ? err.message : 'La rédaction de la fiche a échoué.');
@@ -98,8 +97,9 @@ export function AddRecipeModal({ onClose, onCreated, onOpenRecipe }: Props) {
           <p className="hint">
             Donne un <b>brief</b> libre (idée, ingrédients clés, envie, contraintes) — et, si tu
             veux, une <b>photo d'appui</b> (page d'un livre de cuisine…). Popote rédige la{' '}
-            <b>fiche structurée</b> — titre, ingrédients normalisés, étapes, notation santé,
-            jugement par profil — que tu relis ensuite.
+            <b>fiche structurée</b> — titre, ingrédients normalisés, étapes — que tu{' '}
+            <b>approuves ensuite</b> (la notation santé et les jugements par profil partent à
+            l'approbation).
           </p>
           <div className="field">
             <label htmlFor="addBrief">Brief</label>
@@ -182,69 +182,11 @@ export function AddRecipeModal({ onClose, onCreated, onOpenRecipe }: Props) {
             <div style={{ fontWeight: 650 }}>✨ Popote rédige la fiche…</div>
             <div className="faint" style={{ fontSize: 12.5, marginTop: 3 }}>
               {hadPhotos ? 'Lecture de la photo (vision / OCR) · ' : ''}
-              Normalisation des ingrédients · notation santé · jugement sécurité grossesse par
-              profil
+              Normalisation des ingrédients · rédaction des étapes — la fiche s'ouvrira pour
+              relecture
             </div>
           </div>
         </div>
-      )}
-
-      {phase === 'done' && result && (
-        <>
-          <div className="callout info" style={{ marginBottom: 2 }}>
-            <span className="i">✓</span>
-            <div>
-              <b>Fiche créée.</b> Ajoutée à la bibliothèque en statut « à relire » (proposée).
-            </div>
-          </div>
-          <div className="gen-card">
-            <div className="em" style={{ background: photoFor(result.title, result.dish_type).bg }}>
-              {photoFor(result.title, result.dish_type).e}
-            </div>
-            <div>
-              <div style={{ fontWeight: 650, fontSize: 15 }}>{result.title}</div>
-              <div style={{ marginTop: 6, display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                <span className="chip brand" style={{ fontSize: 11, padding: '2px 8px' }}>
-                  {DISH_TYPES[result.dish_type].icon} {DISH_TYPES[result.dish_type].single}
-                </span>
-                <span className="chip neutral" style={{ fontSize: 11, padding: '2px 8px' }}>
-                  {result.ingredient_count} ingrédients
-                </span>
-                <span className="chip neutral" style={{ fontSize: 11, padding: '2px 8px' }}>
-                  notation santé lancée
-                </span>
-                {result.photo_analyzed && (
-                  <span className="chip ok" style={{ fontSize: 11, padding: '2px 8px' }}>
-                    📷 photo analysée
-                  </span>
-                )}
-                {result.uncertain_fields.length > 0 && (
-                  <span className="chip warn" style={{ fontSize: 11, padding: '2px 8px' }}>
-                    champs à vérifier : {result.uncertain_fields.join(', ')}
-                  </span>
-                )}
-              </div>
-            </div>
-          </div>
-          <p className="faint" style={{ fontSize: 12, margin: '2px 0 0' }}>
-            Relis les ingrédients et les étapes générés, puis approuve la recette. Rien n'est figé
-            : tout reste éditable.
-            {result.photo_analyzed && (
-              <>
-                {' '}
-                <b>La photo d'appui a servi à l'analyse et n'est pas conservée.</b>
-              </>
-            )}
-          </p>
-          <div className="row" style={{ gap: 8, justifyContent: 'flex-end', marginTop: 6 }}>
-            <button className="btn" onClick={onClose}>
-              Fermer
-            </button>
-            <button className="btn primary" onClick={() => onOpenRecipe(result.id)}>
-              Voir la fiche →
-            </button>
-          </div>
-        </>
       )}
 
       {phase === 'error' && (

@@ -72,13 +72,8 @@ function RecipeCardView({
       </div>
       <div className="rbody">
         <h3>{recipe.title}</h3>
-        {(recipe.needs_review || badges.length > 0) && (
+        {badges.length > 0 && (
           <div className="adeq-row">
-            {recipe.needs_review && (
-              <span className="chip warn" style={{ fontSize: 11, padding: '2px 8px' }}>
-                🆕 À relire
-              </span>
-            )}
             {badges.map((b) => (
               <span
                 key={b.key}

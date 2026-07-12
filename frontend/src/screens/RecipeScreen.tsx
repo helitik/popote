@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import * as api from '../api';
 import { EditRecipeModal } from '../components/EditRecipeModal';
 import { Nutri } from '../components/Nutri';
+import { RejectModal } from '../components/RejectModal';
 import type { Member, RecipeDetail } from '../types';
 import {
   DISH_TYPES,
@@ -45,6 +46,8 @@ export function RecipeScreen({ recipeId, members, onBack, onAdapt }: Props) {
   const [tipDraft, setTipDraft] = useState('');
   const [uploading, setUploading] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
+  const [rejectOpen, setRejectOpen] = useState(false);
+  const [approving, setApproving] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -102,12 +105,15 @@ export function RecipeScreen({ recipeId, members, onBack, onAdapt }: Props) {
 
   const refresh = () => api.getRecipe(recipeId).then(setRecipe).catch(() => {});
 
-  // Relecture humaine faite : on marque au nom du foyer (pas de saisie de prénom).
-  const markReviewed = () => {
+  // Approbation : la recette entre en bibliothèque, le pipeline notation +
+  // adaptations démarre en arrière-plan (badges « à venir » en attendant).
+  const approve = () => {
+    setApproving(true);
     api
-      .patchRecipe(recipe.id, { reviewed_by: 'foyer' })
+      .approveRecipe(recipe.id)
       .then(refresh)
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => setApproving(false));
   };
 
   // Verdict du foyer (appréciation subjective, indépendante de la note santé).
@@ -221,6 +227,37 @@ export function RecipeScreen({ recipeId, members, onBack, onAdapt }: Props) {
   return (
     <section className="screen active" id="recette">
       {back}
+      {recipe.status === 'proposed' && (
+        <div className="prop-review">
+          <div className="pr-info">
+            <span className="pr-text">
+              ✨ <b>Proposition à relire.</b> Approuve-la pour l'ajouter à la bibliothèque — la
+              notation santé et les jugements par profil partent à ce moment-là.
+            </span>
+          </div>
+          <div className="pr-actions">
+            <button className="btn ok" disabled={approving} onClick={approve}>
+              {approving ? '⏳ Approbation…' : '✓ Approuver'}
+            </button>
+            <button className="btn" onClick={() => setEditOpen(true)}>
+              ✏️ Éditer
+            </button>
+            <button className="btn danger-ghost" onClick={() => setRejectOpen(true)}>
+              Refuser
+            </button>
+          </div>
+        </div>
+      )}
+      {recipe.status === 'rejected' && (
+        <div className="prop-review">
+          <div className="verdict-line bad">✕ Refusée · ne sera pas proposée à nouveau</div>
+          {recipe.rejection_reason && (
+            <p className="faint" style={{ fontSize: 12.5, flex: '1 1 100%', margin: 0 }}>
+              Motif : {recipe.rejection_reason}
+            </p>
+          )}
+        </div>
+      )}
       <div
         className="grid"
         id="recetteGrid"
@@ -249,20 +286,6 @@ export function RecipeScreen({ recipeId, members, onBack, onAdapt }: Props) {
                 {tp.single} · {originLabel(recipe.origin)}
               </div>
               <h1 style={{ fontSize: 29, marginBottom: 8 }}>{recipe.title}</h1>
-              {recipe.needs_review && (
-                <div className="row" style={{ gap: 8, marginBottom: 8 }}>
-                  <span className="chip warn" style={{ fontSize: 11, padding: '2px 8px' }}>
-                    🆕 À relire
-                  </span>
-                  <button
-                    className="btn ghost"
-                    style={{ padding: '2px 8px', fontSize: 12 }}
-                    onClick={markReviewed}
-                  >
-                    ✓ Marquer relue
-                  </button>
-                </div>
-              )}
               <div className="row wrap faint" style={{ gap: 16, fontSize: 13 }}>
                 {metaBits.map((m) => (
                   <span key={m}>{m}</span>
@@ -505,6 +528,13 @@ export function RecipeScreen({ recipeId, members, onBack, onAdapt }: Props) {
           recipeId={recipe.id}
           onClose={() => setEditOpen(false)}
           onUpdated={refresh}
+        />
+      )}
+      {rejectOpen && (
+        <RejectModal
+          recipeId={recipe.id}
+          onClose={() => setRejectOpen(false)}
+          onRejected={refresh}
         />
       )}
     </section>
