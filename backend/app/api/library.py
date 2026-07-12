@@ -1,0 +1,410 @@
+"""Bibliothèque : liste filtrée (type, appareil, recherche sans accents), fiche, photos, tips.
+
+La recherche couvre titre + ingrédients + tags, insensible aux accents et à la
+casse (extension PostgreSQL `unaccent`, activée par la migration initiale).
+"""
+
+import datetime as dt
+import uuid
+from pathlib import Path
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
+from pydantic import BaseModel, Field
+from sqlalchemy import exists, func, or_, select
+from sqlalchemy.orm import Session, selectinload
+
+from app.config import get_settings
+from app.db.base import get_db
+from app.db.models import (
+    DishType,
+    Ingredient,
+    Recipe,
+    RecipeEquipment,
+    RecipeIngredient,
+    RecipePhoto,
+    RecipeTag,
+    Tag,
+    Tip,
+    TipOrigin,
+)
+
+router = APIRouter(tags=["library"])
+
+PAGE_SIZE_DEFAULT = 9
+ALLOWED_PHOTO_SUFFIXES = {".jpg", ".jpeg", ".png", ".webp"}
+
+
+def _unaccent_like(column, needle: str):
+    return func.unaccent(func.lower(column)).like(func.unaccent(func.lower(f"%{needle}%")))
+
+
+def _search_clause(q: str):
+    ing = (
+        select(RecipeIngredient.id)
+        .join(Ingredient, RecipeIngredient.ingredient_id == Ingredient.id)
+        .where(
+            RecipeIngredient.recipe_id == Recipe.id,
+            or_(
+                _unaccent_like(Ingredient.canonical_name, q),
+                _unaccent_like(RecipeIngredient.original_label, q),
+            ),
+        )
+    )
+    tag = (
+        select(RecipeTag.id)
+        .join(Tag, RecipeTag.tag_id == Tag.id)
+        .where(RecipeTag.recipe_id == Recipe.id, _unaccent_like(Tag.label, q))
+    )
+    return or_(_unaccent_like(Recipe.title, q), exists(ing), exists(tag))
+
+
+# ── Schémas de sortie ────────────────────────────────────────────────────────
+
+
+class PhotoOut(BaseModel):
+    id: int
+    url: str
+    is_primary: bool
+    caption: str | None
+    origin: str
+
+
+class AdaptationBadge(BaseModel):
+    member_id: int | None
+    scope: str
+    suitability: str
+    justification: str | None
+
+
+class RecipeCard(BaseModel):
+    id: int
+    title: str
+    dish_type: str
+    prep_time_min: int | None
+    cook_time_min: int | None
+    base_servings: int | None
+    status: str
+    origin: str
+    batch_friendly: bool
+    household_verdict: str
+    photo_url: str | None
+    tags: list[str]
+    badges: list[AdaptationBadge]
+    equilibre: str | None  # note A–E du critère `equilibre` (session 2)
+
+
+class RecipeListOut(BaseModel):
+    items: list[RecipeCard]
+    total: int
+    page: int
+    pages: int
+    counts_by_type: dict[str, int]
+    total_all: int
+
+
+class IngredientOut(BaseModel):
+    id: int
+    original_label: str
+    canonical_name: str
+    quantity: float | None
+    unit: str
+    optional: bool
+    group_label: str | None
+
+
+class StepOut(BaseModel):
+    id: int
+    position: int
+    instruction: str
+    duration_min: int | None
+    technique: str | None
+    safety_alert: str | None
+
+
+class TipOut(BaseModel):
+    id: int
+    content: str
+    origin: str
+    added_on: dt.date | None
+
+
+class RatingOut(BaseModel):
+    criterion_key: str
+    criterion_label: str
+    scale: str
+    domain: str
+    value: str
+    justification: str | None
+
+
+class RecipeDetail(RecipeCard):
+    description: str | None
+    difficulty: str | None
+    rejection_reason: str | None
+    approved_at: dt.datetime | None
+    approved_by: str | None
+    page_start: int | None
+    page_end: int | None
+    ingredients: list[IngredientOut]
+    steps: list[StepOut]
+    tips: list[TipOut]
+    photos: list[PhotoOut]
+    equipments: list[str]
+    ratings: list[RatingOut]
+
+
+def _card(recipe: Recipe) -> RecipeCard:
+    primary = next((p for p in recipe.photos if p.is_primary), None) or (
+        recipe.photos[0] if recipe.photos else None
+    )
+    return RecipeCard(
+        id=recipe.id,
+        title=recipe.title,
+        dish_type=recipe.dish_type.value,
+        prep_time_min=recipe.prep_time_min,
+        cook_time_min=recipe.cook_time_min,
+        base_servings=recipe.base_servings,
+        status=recipe.status.value,
+        origin=recipe.origin.value,
+        batch_friendly=recipe.batch_friendly,
+        household_verdict=recipe.household_verdict.value,
+        photo_url=primary.url if primary else None,
+        tags=[rt.tag.label for rt in recipe.tags],
+        badges=[
+            AdaptationBadge(
+                member_id=a.member_id,
+                scope=a.scope.value,
+                suitability=a.suitability.value,
+                justification=a.justification,
+            )
+            for a in recipe.adaptations
+        ],
+        equilibre=None,
+    )
+
+
+_CARD_OPTIONS = (
+    selectinload(Recipe.photos),
+    selectinload(Recipe.tags).selectinload(RecipeTag.tag),
+    selectinload(Recipe.adaptations),
+)
+
+
+@router.get("/recipes", response_model=RecipeListOut)
+def list_recipes(
+    dish_type: DishType | None = None,
+    equipment_id: int | None = None,
+    q: str | None = Query(default=None, max_length=120),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=PAGE_SIZE_DEFAULT, ge=1, le=60),
+    db: Session = Depends(get_db),
+):
+    base = select(Recipe)
+    if equipment_id is not None:
+        base = base.where(
+            exists(
+                select(RecipeEquipment.id).where(
+                    RecipeEquipment.recipe_id == Recipe.id,
+                    RecipeEquipment.equipment_id == equipment_id,
+                )
+            )
+        )
+    if q:
+        base = base.where(_search_clause(q.strip()))
+
+    filtered = base.where(Recipe.dish_type == dish_type) if dish_type else base
+    total = db.scalar(select(func.count()).select_from(filtered.subquery())) or 0
+    pages = max(1, -(-total // page_size))
+    page = min(page, pages)
+
+    rows = db.scalars(
+        filtered.options(*_CARD_OPTIONS)
+        .order_by(Recipe.created_at.desc(), Recipe.id.desc())
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+    ).all()
+
+    # Compteurs des chips : par type, sur l'ensemble (indépendants des filtres — maquette).
+    count_rows = db.execute(select(Recipe.dish_type, func.count()).group_by(Recipe.dish_type))
+    counts: dict[DishType, int] = {row[0]: row[1] for row in count_rows}
+    counts_by_type = {t.value: counts.get(t, 0) for t in DishType}
+
+    return RecipeListOut(
+        items=[_card(r) for r in rows],
+        total=total,
+        page=page,
+        pages=pages,
+        counts_by_type=counts_by_type,
+        total_all=sum(counts_by_type.values()),
+    )
+
+
+def _load_recipe(db: Session, recipe_id: int) -> Recipe:
+    recipe = db.scalars(
+        select(Recipe)
+        .where(Recipe.id == recipe_id)
+        .options(
+            *_CARD_OPTIONS,
+            selectinload(Recipe.ingredients).selectinload(RecipeIngredient.ingredient),
+            selectinload(Recipe.steps),
+            selectinload(Recipe.tips),
+            selectinload(Recipe.equipments).selectinload(RecipeEquipment.equipment),
+        )
+    ).first()
+    if recipe is None:
+        raise HTTPException(404, "Recette introuvable")
+    return recipe
+
+
+@router.get("/recipes/{recipe_id}", response_model=RecipeDetail)
+def get_recipe(recipe_id: int, db: Session = Depends(get_db)):
+    from app.db.models import Rating, RatingCriterion  # évite le cycle en tête de module
+
+    recipe = _load_recipe(db, recipe_id)
+    ratings = db.execute(
+        select(Rating, RatingCriterion)
+        .join(RatingCriterion, Rating.criterion_id == RatingCriterion.id)
+        .where(Rating.recipe_id == recipe.id)
+        .order_by(RatingCriterion.id)
+    ).all()
+    card = _card(recipe)
+    return RecipeDetail(
+        **card.model_dump(),
+        description=recipe.description,
+        difficulty=recipe.difficulty.value if recipe.difficulty else None,
+        rejection_reason=recipe.rejection_reason,
+        approved_at=recipe.approved_at,
+        approved_by=recipe.approved_by,
+        page_start=recipe.page_start,
+        page_end=recipe.page_end,
+        ingredients=[
+            IngredientOut(
+                id=ri.id,
+                original_label=ri.original_label,
+                canonical_name=ri.ingredient.canonical_name,
+                quantity=float(ri.quantity) if ri.quantity is not None else None,
+                unit=ri.unit.value,
+                optional=ri.optional,
+                group_label=ri.group_label,
+            )
+            for ri in recipe.ingredients
+        ],
+        steps=[
+            StepOut(
+                id=s.id,
+                position=s.position,
+                instruction=s.instruction,
+                duration_min=s.duration_min,
+                technique=s.technique,
+                safety_alert=s.safety_alert,
+            )
+            for s in recipe.steps
+        ],
+        tips=[
+            TipOut(id=t.id, content=t.content, origin=t.origin.value, added_on=t.added_on)
+            for t in recipe.tips
+        ],
+        photos=[
+            PhotoOut(
+                id=p.id, url=p.url, is_primary=p.is_primary,
+                caption=p.caption, origin=p.origin.value,
+            )
+            for p in recipe.photos
+        ],
+        equipments=[re_.equipment.name for re_ in recipe.equipments],
+        ratings=[
+            RatingOut(
+                criterion_key=c.key,
+                criterion_label=c.label,
+                scale=c.scale,
+                domain=c.domain.value,
+                value=r.value,
+                justification=r.justification,
+            )
+            for r, c in ratings
+        ],
+    )
+
+
+class RecipePatch(BaseModel):
+    batch_friendly: bool | None = None
+
+
+@router.patch("/recipes/{recipe_id}", response_model=RecipeCard)
+def patch_recipe(recipe_id: int, payload: RecipePatch, db: Session = Depends(get_db)):
+    recipe = _load_recipe(db, recipe_id)
+    if payload.batch_friendly is not None:
+        recipe.batch_friendly = payload.batch_friendly
+    return _card(recipe)
+
+
+# ── Photos ───────────────────────────────────────────────────────────────────
+
+
+@router.post("/recipes/{recipe_id}/photos", response_model=PhotoOut, status_code=201)
+def upload_photo(
+    recipe_id: int,
+    file: UploadFile = File(...),
+    caption: str | None = Form(default=None),
+    db: Session = Depends(get_db),
+):
+    recipe = _load_recipe(db, recipe_id)
+    suffix = Path(file.filename or "photo.jpg").suffix.lower()
+    if suffix not in ALLOWED_PHOTO_SUFFIXES:
+        raise HTTPException(422, f"Format non supporté ({suffix}) — jpg, png ou webp")
+    media_dir = get_settings().media_dir / "recipes" / str(recipe.id)
+    media_dir.mkdir(parents=True, exist_ok=True)
+    name = f"{uuid.uuid4().hex}{suffix}"
+    (media_dir / name).write_bytes(file.file.read())
+    photo = RecipePhoto(
+        recipe_id=recipe.id,
+        url=f"/media/recipes/{recipe.id}/{name}",
+        is_primary=not recipe.photos,
+        caption=caption,
+        origin=TipOrigin.household,
+    )
+    db.add(photo)
+    db.flush()
+    return PhotoOut(
+        id=photo.id, url=photo.url, is_primary=photo.is_primary,
+        caption=photo.caption, origin=photo.origin.value,
+    )
+
+
+@router.delete("/recipes/{recipe_id}/photos/{photo_id}", status_code=204)
+def delete_photo(recipe_id: int, photo_id: int, db: Session = Depends(get_db)):
+    photo = db.get(RecipePhoto, photo_id)
+    if photo is None or photo.recipe_id != recipe_id:
+        raise HTTPException(404, "Photo introuvable")
+    target = get_settings().media_dir / Path(photo.url).relative_to("/media")
+    target.unlink(missing_ok=True)
+    db.delete(photo)
+
+
+# ── Astuces du foyer ─────────────────────────────────────────────────────────
+
+
+class TipIn(BaseModel):
+    content: str = Field(min_length=1)
+
+
+@router.post("/recipes/{recipe_id}/tips", response_model=TipOut, status_code=201)
+def add_tip(recipe_id: int, payload: TipIn, db: Session = Depends(get_db)):
+    recipe = _load_recipe(db, recipe_id)
+    tip = Tip(
+        recipe_id=recipe.id,
+        content=payload.content,
+        origin=TipOrigin.household,
+        added_on=dt.date.today(),
+    )
+    db.add(tip)
+    db.flush()
+    return TipOut(id=tip.id, content=tip.content, origin=tip.origin.value, added_on=tip.added_on)
+
+
+@router.delete("/recipes/{recipe_id}/tips/{tip_id}", status_code=204)
+def delete_tip(recipe_id: int, tip_id: int, db: Session = Depends(get_db)):
+    tip = db.get(Tip, tip_id)
+    if tip is None or tip.recipe_id != recipe_id:
+        raise HTTPException(404, "Astuce introuvable")
+    db.delete(tip)
