@@ -151,6 +151,11 @@ def extract_pdf(client: LlmClient, pdf: Path, out_root: Path) -> dict:
     for n, recipe in enumerate(
         sorted(recipes, key=lambda r: (r["page_start"], r["page_end"])), 1
     ):
+        # Les livres impriment souvent les titres en capitales → casse de phrase.
+        title = recipe["title"].strip()
+        letters = [c for c in title if c.isalpha()]
+        if letters and sum(c.isupper() for c in letters) / len(letters) > 0.8:
+            recipe["title"] = title[:1].upper() + title[1:].lower()
         # Champs de tête pensés pour la relecture humaine.
         reviewed = {
             "_source_pdf": pdf.name,
