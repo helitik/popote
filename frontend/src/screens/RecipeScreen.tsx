@@ -252,17 +252,6 @@ export function RecipeScreen({ recipeId, members, onBack }: Props) {
                 </div>
               )}
 
-              <div className="toggle-box" style={{ marginTop: 14 }}>
-                <div>
-                  <div className="tt">🍱 Préparable soir + midi</div>
-                  <div className="th">{recipe.batch_friendly ? BATCH_HINT_ON : BATCH_HINT_OFF}</div>
-                </div>
-                <label className="switch" title="Basculer">
-                  <input type="checkbox" checked={recipe.batch_friendly} onChange={toggleBatch} />
-                  <span className="track" />
-                </label>
-              </div>
-
               <hr className="divider" style={{ margin: '16px 0' }} />
               <h3 style={{ fontSize: 16, marginBottom: 10 }}>Ingrédients</h3>
               <div className="stack" style={{ gap: 6, fontSize: 14 }}>
@@ -414,6 +403,17 @@ export function RecipeScreen({ recipeId, members, onBack }: Props) {
                 Notation à venir.
               </p>
             )}
+          </div>
+
+          <div className="toggle-box">
+            <div>
+              <div className="tt">🍱 Préparable soir + midi</div>
+              <div className="th">{recipe.batch_friendly ? BATCH_HINT_ON : BATCH_HINT_OFF}</div>
+            </div>
+            <label className="switch" title="Basculer">
+              <input type="checkbox" checked={recipe.batch_friendly} onChange={toggleBatch} />
+              <span className="track" />
+            </label>
           </div>
         </div>
       </div>
