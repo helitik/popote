@@ -1,14 +1,79 @@
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
+import { VitePWA } from 'vite-plugin-pwa';
 
 // Cible du backend en dev (surchargée via BACKEND_URL, ex. pour les tests).
 const backend = process.env.BACKEND_URL ?? 'http://localhost:8000';
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [
+    react(),
+    VitePWA({
+      // Mise à jour silencieuse du service worker (pas de popin en V1).
+      registerType: 'autoUpdate',
+      // Le manifest statique public/manifest.webmanifest reste la source de vérité.
+      manifest: false,
+      // La PWA se teste sur le build, jamais sur le dev server.
+      devOptions: { enabled: false },
+      workbox: {
+        // SPA : toute navigation retombe sur l'app shell, sauf l'API et les médias.
+        navigateFallback: '/index.html',
+        navigateFallbackDenylist: [/^\/api\//, /^\/media\//],
+        globPatterns: ['**/*.{js,css,html,ico,png,svg,webmanifest}'],
+        runtimeCaching: [
+          {
+            // Recettes (liste, fiches, recherche) : réponse cache immédiate,
+            // rafraîchie en arrière-plan → consultables hors-ligne après visite.
+            urlPattern: ({ url, sameOrigin }) => sameOrigin && url.pathname.startsWith('/api/recipes'),
+            method: 'GET',
+            handler: 'StaleWhileRevalidate',
+            options: {
+              cacheName: 'api-recipes',
+              expiration: { maxEntries: 200, maxAgeSeconds: 30 * 24 * 60 * 60 },
+              cacheableResponse: { statuses: [200] },
+            },
+          },
+          {
+            // Planning, foyer, nomenclatures, idées : réseau d'abord avec
+            // repli rapide sur le cache → la semaine reste consultable hors-ligne.
+            urlPattern: ({ url, sameOrigin }) =>
+              sameOrigin && /^\/api\/(plans|members|household|nomenclatures|ideas)/.test(url.pathname),
+            method: 'GET',
+            handler: 'NetworkFirst',
+            options: {
+              cacheName: 'api-misc',
+              networkTimeoutSeconds: 3,
+              expiration: { maxAgeSeconds: 7 * 24 * 60 * 60 },
+              cacheableResponse: { statuses: [200] },
+            },
+          },
+          {
+            // Photos de plats : cache d'abord (contenu immuable par URL).
+            urlPattern: ({ url, sameOrigin }) => sameOrigin && url.pathname.startsWith('/media/'),
+            method: 'GET',
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'media',
+              expiration: { maxEntries: 150, maxAgeSeconds: 60 * 24 * 60 * 60 },
+              cacheableResponse: { statuses: [200] },
+            },
+          },
+        ],
+      },
+    }),
+  ],
   server: {
     // Écoute sur toutes les interfaces (localhost + IP locale) pour tester
     // depuis un smartphone sur le même réseau.
+    host: true,
+    proxy: {
+      '/api': backend,
+      '/media': backend,
+    },
+  },
+  // `vite preview` = banc de test de la PWA (le service worker ne tourne que
+  // sur le build) : même proxy que le dev pour une app fonctionnelle.
+  preview: {
     host: true,
     proxy: {
       '/api': backend,
