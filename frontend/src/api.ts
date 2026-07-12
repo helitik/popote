@@ -156,14 +156,15 @@ export function adaptRecipe(
   return request<AdaptResolution>(`/recipes/${id}/adapt?${search.toString()}`);
 }
 
-/** Création par brief : nom + brief et/ou photo(s) d'appui → fiche rédigée par le LLM (1-3 min). */
+/** Création par brief : brief et/ou photo(s) d'appui → fiche rédigée par le LLM (1-3 min).
+    Le nom est optionnel — absent, le LLM titre la fiche. */
 export function createRecipeByBrief(
   name: string,
   brief: string,
   photos: File[],
 ): Promise<BriefCreateResult> {
   const form = new FormData();
-  form.append('name', name);
+  if (name) form.append('name', name);
   if (brief) form.append('brief', brief);
   for (const photo of photos) form.append('photos', photo);
   return request<BriefCreateResult>('/recipes', { method: 'POST', body: form });

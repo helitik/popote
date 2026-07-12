@@ -144,3 +144,19 @@ def test_create_requires_brief_or_photo(client, no_pipeline):
     resp = client.post("/api/recipes", data={"name": "Sans rien"})
     assert resp.status_code == 422
     assert "brief" in resp.json()["detail"]
+
+
+def test_create_without_name_titles_from_extraction(
+    client, httpx_mock, no_pipeline, cleanup_recipes
+):
+    """Nom optionnel : le titre vient du LLM, le prompt ne contient pas de ligne Nom."""
+    httpx_mock.add_response(json=_completion(tool_args=EXTRACTION))
+
+    resp = client.post("/api/recipes", data={"brief": "Un dahl réconfortant et rapide."})
+
+    assert resp.status_code == 201, resp.text
+    assert resp.json()["title"] == EXTRACTION["title"]
+    payload = json.loads(httpx_mock.get_requests()[0].content)
+    user_text = payload["messages"][-1]["content"]
+    assert "Nom de la recette" not in user_text
+    assert "Un dahl réconfortant" in user_text

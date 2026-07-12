@@ -35,12 +35,14 @@ Extrais TOUTES les recettes présentes dans ces pages :
 Réponds UNIQUEMENT avec l'objet JSON demandé.
 """
 
-BRIEF_EXTRACTION_PROMPT_VERSION = "brief-extraction-v1"
+BRIEF_EXTRACTION_PROMPT_VERSION = "brief-extraction-v2"  # v2 : nom optionnel, titré par le LLM
 
 BRIEF_EXTRACTION_SYSTEM = EXTRACTION_SYSTEM + """
-Tu reçois un NOM de recette et un BRIEF libre (idée, ingrédients clés, envie,
-contraintes), éventuellement accompagnés d'une ou plusieurs photos d'une page de
-livre de recettes. Rédige la fiche complète et réaliste correspondante :
+Tu reçois un BRIEF libre (idée, ingrédients clés, envie, contraintes), parfois
+précédé d'un NOM de recette, éventuellement accompagnés d'une ou plusieurs photos
+d'une page de livre de recettes. Rédige la fiche complète et réaliste correspondante :
+- si un nom est fourni, il fait foi pour le `title` ; sinon choisis un titre
+  court, appétissant et fidèle au brief (ou à la photo) ;
 - si une photo est fournie, elle fait foi pour les quantités et les étapes ;
 - sinon, compose une recette cohérente et éprouvée qui répond au brief —
   quantités plausibles pour `base_servings` personnes, étapes détaillées ;

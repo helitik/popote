@@ -48,7 +48,7 @@ export function AddRecipeModal({ onClose, onCreated, onOpenRecipe }: Props) {
     [],
   );
 
-  const canGenerate = name.trim() !== '' && (brief.trim() !== '' || photos.length > 0);
+  const canGenerate = brief.trim() !== '' || photos.length > 0;
 
   const addPhotos = (files: FileList | null) => {
     if (!files) return;
@@ -98,20 +98,21 @@ export function AddRecipeModal({ onClose, onCreated, onOpenRecipe }: Props) {
       {phase === 'form' && (
         <>
           <p className="hint">
-            Donne un <b>nom</b> et un <b>brief</b> libre (idée, ingrédients clés, envie,
-            contraintes) — et, si tu veux, une <b>photo d'appui</b> (page d'un livre de cuisine…).
-            Popote rédige la <b>fiche structurée</b> — ingrédients normalisés, étapes, notation
-            santé, jugement par profil — que tu relis ensuite.
+            Donne un <b>brief</b> libre (idée, ingrédients clés, envie, contraintes) — et, si tu
+            veux, un <b>nom</b> et une <b>photo d'appui</b> (page d'un livre de cuisine…). Popote
+            rédige la <b>fiche structurée</b> — ingrédients normalisés, étapes, notation santé,
+            jugement par profil — que tu relis ensuite.
           </p>
           <div className="field">
-            <label htmlFor="addName">Nom de la recette</label>
+            <label htmlFor="addName">
+              Nom de la recette <span className="opt">— optionnel, sinon Popote la titre</span>
+            </label>
             <input
               id="addName"
               className="free-comment"
               placeholder="Ex. Dahl de lentilles corail au lait de coco"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              autoFocus
             />
           </div>
           <div className="field">
@@ -123,6 +124,7 @@ export function AddRecipeModal({ onClose, onCreated, onOpenRecipe }: Props) {
               placeholder="Décris l'idée en quelques lignes : ingrédients clés, inspiration, pour qui, contraintes (rapide, pauvre en sucre, potager…). Popote complète le reste."
               value={brief}
               onChange={(e) => setBrief(e.target.value)}
+              autoFocus
             />
           </div>
           <div className="field">

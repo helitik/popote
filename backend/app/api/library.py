@@ -396,17 +396,19 @@ class BriefCreateOut(BaseModel):
 
 @router.post("/recipes", response_model=BriefCreateOut, status_code=201)
 def create_recipe_by_brief(
-    name: str = Form(min_length=1, max_length=200),
+    name: str | None = Form(default=None, max_length=200),
     brief: str | None = Form(default=None, max_length=4000),
     photos: list[UploadFile] = File(default=[]),
     db: Session = Depends(get_db),
 ):
-    """Nom + brief et/ou photo(s) transitoire(s) → fiche auto-approuvée (« À relire »).
+    """Brief et/ou photo(s) transitoire(s) → fiche auto-approuvée (« À relire »).
 
+    Le nom est optionnel : absent, le LLM titre la fiche d'après le brief.
     Les photos sont un input LLM transitoire, jamais stockées (docs/02 F1). La
     notation et les adaptations partent en job d'arrière-plan : les badges
     apparaissent quand le pipeline a tourné.
     """
+    name = (name or "").strip()
     brief = (brief or "").strip()
     if not brief and not photos:
         raise HTTPException(422, "Donne un brief et/ou une photo du livre")
@@ -414,10 +416,10 @@ def create_recipe_by_brief(
         raise HTTPException(422, "4 photos maximum")
 
     settings = get_settings()
-    text = f"Nom de la recette : {name.strip()}"
+    text = f"Nom de la recette : {name}\n" if name else ""
     if brief:
-        text += f"\nBrief : {brief}"
-    text += "\nRédige la fiche structurée complète."
+        text += f"Brief : {brief}\n"
+    text += "Rédige la fiche structurée complète."
     content: list[dict] | str = text
     if photos:
         parts: list[dict] = [{"type": "text", "text": text}]
