@@ -11,7 +11,10 @@ services:
       - LITELLM_API_KEY=${LITELLM_API_KEY}
       - LITELLM_MODEL_TEXT=${LITELLM_MODEL_TEXT}
       - LITELLM_MODEL_IMAGE=${LITELLM_MODEL_IMAGE}
+      - LITELLM_MODEL_EMBEDDING=${LITELLM_MODEL_EMBEDDING}
       - MEDIA_DIR=/app/media
+      # Le scheduler (crons ven./sam. 09:00) lit l'heure LOCALE du conteneur.
+      - TZ=${TZ:-Europe/Paris}
     volumes:
       - media:/app/media
     depends_on:
@@ -30,7 +33,9 @@ services:
     build: ./frontend
     ports:
       - "${FRONT_PORT:-8087}:80"   # exposé à Traefik (vhost interne, file provider)
-    depends_on: [backend]
+    depends_on:
+      backend:
+        condition: service_healthy
     restart: unless-stopped
     networks: [cookbook]
 

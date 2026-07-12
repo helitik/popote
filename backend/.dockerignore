@@ -1,0 +1,11 @@
+# Jamais dans l'image : le venv local écraserait celui construit par `uv sync`,
+# et les médias/artefacts de dev n'ont rien à faire dans le contexte de build.
+.venv
+media
+.env
+tests
+__pycache__
+**/__pycache__
+.pytest_cache
+.mypy_cache
+.ruff_cache

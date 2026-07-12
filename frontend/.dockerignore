@@ -1,0 +1,5 @@
+# Jamais dans l'image : node_modules local écraserait celui installé par `npm ci`.
+node_modules
+dist
+dev-dist
+.env
