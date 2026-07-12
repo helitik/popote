@@ -249,7 +249,7 @@ export function ProfilesScreen({
     <section className={active ? 'screen active' : 'screen'} id="profils">
       <div className="screen-head">
         <div>
-          <div className="eyebrow">{household ? `Foyer · ${household.name}` : 'Foyer'}</div>
+          <div className="eyebrow">{household?.name ?? 'Foyer'}</div>
           <h1>Les profils pilotent tout</h1>
           <p className="sub">
             Deux natures de réglage : des <b>contraintes codées</b> qu'on coche par personne
