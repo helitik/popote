@@ -80,6 +80,43 @@ def test_edit_proposed_recipe_defers_pipeline(
     assert stub_background_jobs["pipeline"] == []
 
 
+def test_manual_edit(client, httpx_mock, stub_background_jobs, brief_recipe):
+    """PUT /recipes/{id} : fiche remplacée sans LLM ; approuvée → re-notation."""
+    client.post(f"/api/recipes/{brief_recipe}/approve")
+    stub_background_jobs["pipeline"].clear()
+
+    edited = copy.deepcopy(EXTRACTION)
+    edited["title"] = "Dahl corrigé à la main"
+    edited["prep_time_min"] = 15
+    edited["ingredients"][0]["quantity"] = 300
+
+    resp = client.put(f"/api/recipes/{brief_recipe}", json=edited)
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["title"] == "Dahl corrigé à la main"
+    assert stub_background_jobs["pipeline"] == [brief_recipe]  # re-notation + re-adaptations
+    assert len(httpx_mock.get_requests()) == 1  # seul l'appel LLM du brief de la fixture
+
+    detail = client.get(f"/api/recipes/{brief_recipe}").json()
+    assert detail["prep_time_min"] == 15
+    assert detail["ingredients"][0]["quantity"] == 300
+
+
+def test_manual_edit_proposed_defers_pipeline_and_requires_title(
+    client, stub_background_jobs, brief_recipe
+):
+    edited = copy.deepcopy(EXTRACTION)
+
+    resp = client.put(f"/api/recipes/{brief_recipe}", json=edited)
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["pipeline_job_id"] is None
+    assert stub_background_jobs["pipeline"] == []
+
+    edited["title"] = "   "
+    resp = client.put(f"/api/recipes/{brief_recipe}", json=edited)
+    assert resp.status_code == 422
+
+
 class TestProfileRegen:
     @pytest.fixture()
     def member(self, client):

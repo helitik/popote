@@ -246,6 +246,41 @@ export interface RecipeEditResult {
   pipeline_job_id: number | null;
 }
 
+// ── Modification manuelle (PUT /recipes/{id}, formulaire sans LLM) ───────────
+
+export interface ManualIngredient {
+  original_label: string;
+  canonical_name: string;
+  quantity: number | null;
+  unit: string;
+  optional: boolean;
+  group_label: string | null;
+}
+
+export interface ManualStep {
+  position: number;
+  instruction: string;
+  duration_min: number | null;
+  technique: string | null;
+  safety_alert: string | null;
+}
+
+/** Fiche complète envoyée par le formulaire manuel — remplace l'existante. */
+export interface RecipeManualEdit {
+  title: string;
+  description: string | null;
+  dish_type: DishType;
+  base_servings: number | null;
+  prep_time_min: number | null;
+  cook_time_min: number | null;
+  difficulty: string | null;
+  batch_friendly: boolean;
+  equipments: string[];
+  ingredients: ManualIngredient[];
+  steps: ManualStep[];
+  tags: string[];
+}
+
 /** Recette `proposed` en attente de décision (onglet Idées). */
 export interface IdeaCard {
   id: number;

@@ -18,6 +18,7 @@ import type {
   RecipeDetail,
   RecipeEditResult,
   RecipeListResponse,
+  RecipeManualEdit,
   Tip,
 } from './types';
 
@@ -182,6 +183,11 @@ export function createRecipeByBrief(brief: string, photos: File[]): Promise<Brie
 /** Modification de la fiche par consigne libre : le LLM régénère et re-note (1-3 min). */
 export const editRecipeByPrompt = (id: number, prompt: string) =>
   request<RecipeEditResult>(`/recipes/${id}/edit`, json('POST', { prompt }));
+
+/** Modification manuelle (formulaire) : la fiche est remplacée telle quelle, sans LLM.
+    Sur une recette approuvée, notation + adaptations repartent en arrière-plan. */
+export const updateRecipeManual = (id: number, payload: RecipeManualEdit) =>
+  request<RecipeEditResult>(`/recipes/${id}`, json('PUT', payload));
 
 export function uploadRecipePhoto(recipeId: number, file: File, caption?: string): Promise<Photo> {
   const form = new FormData();

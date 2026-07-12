@@ -335,6 +335,13 @@ nav.tabs::-webkit-scrollbar { display: none; }
 .field-label { font-size: 11.5px; font-weight: 650; letter-spacing: .05em; text-transform: uppercase; color: var(--ink-faint); margin-bottom: 8px; }
 textarea.addbrief { min-height: 108px; resize: vertical; line-height: 1.5; }
 
+/* Modification manuelle : ligne d'ingrédient qui se replie sur mobile
+   (le libellé garde une largeur lisible, qté/unité passent dessous). */
+.ing-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.ing-row .ing-label { flex: 999 1 180px; min-width: 0; }
+.ing-row .ing-qty { width: 58px; text-align: right; }
+.ing-row .ing-unit { width: 108px; }
+
 /* ============ MODALES (overlay + génération IA) ============ */
 .overlay { position: fixed; inset: 0; background: rgba(20,16,22,.55); backdrop-filter: blur(3px); display: none; place-items: center; z-index: 100; padding: 20px; overscroll-behavior: contain; }
 .overlay.open { display: grid; animation: fade .18s ease both; }

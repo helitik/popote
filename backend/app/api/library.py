@@ -614,6 +614,32 @@ def edit_recipe_by_prompt(recipe_id: int, payload: RecipeEditIn, db: Session = D
     )
 
 
+@router.put("/recipes/{recipe_id}", response_model=RecipeEditOut)
+def update_recipe_manual(
+    recipe_id: int, payload: RecipeExtraction, db: Session = Depends(get_db)
+):
+    """Formulaire manuel : la fiche est remplacée telle quelle, aucun appel LLM.
+
+    Comme pour l'édition par prompt, la fiche d'une recette approuvée est re-notée
+    et re-adaptée en arrière-plan (les ingrédients conditionnent la sécurité par
+    profil) ; sur une `proposed`, le pipeline partira à l'approbation.
+    """
+    if not payload.title.strip():
+        raise HTTPException(422, "Le titre est obligatoire")
+    recipe = _load_recipe(db, recipe_id)
+    apply_extraction(db, recipe, payload)
+    job = None
+    if recipe.status == RecipeStatus.approved:
+        db.commit()  # le job tourne dans une autre session
+        job = enqueue_recipe_pipeline(recipe.id, recipe.title)
+    return RecipeEditOut(
+        id=recipe.id,
+        title=recipe.title,
+        uncertain_fields=[],
+        pipeline_job_id=job.id if job else None,
+    )
+
+
 # ── Photos ───────────────────────────────────────────────────────────────────
 
 

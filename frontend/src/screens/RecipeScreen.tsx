@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 
 import * as api from '../api';
 import { EditRecipeModal } from '../components/EditRecipeModal';
+import { ManualEditModal } from '../components/ManualEditModal';
 import { Nutri } from '../components/Nutri';
 import { RejectModal } from '../components/RejectModal';
 import type { Member, RecipeDetail } from '../types';
@@ -46,6 +47,7 @@ export function RecipeScreen({ recipeId, members, onBack, onAdapt }: Props) {
   const [tipDraft, setTipDraft] = useState('');
   const [uploading, setUploading] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
+  const [manualOpen, setManualOpen] = useState(false);
   const [rejectOpen, setRejectOpen] = useState(false);
   const [approving, setApproving] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -291,9 +293,14 @@ export function RecipeScreen({ recipeId, members, onBack, onAdapt }: Props) {
                   <span key={m}>{m}</span>
                 ))}
               </div>
-              <button className="btn" style={{ marginTop: 14 }} onClick={() => setEditOpen(true)}>
-                ✏️ Modifier la fiche (via IA)
-              </button>
+              <div className="row wrap" style={{ gap: 8, marginTop: 14 }}>
+                <button className="btn" onClick={() => setEditOpen(true)}>
+                  ✏️ Modifier la fiche (via IA)
+                </button>
+                <button className="btn" onClick={() => setManualOpen(true)}>
+                  📝 Modifier à la main
+                </button>
+              </div>
 
               {otherPhotos.length > 0 && (
                 <div className="photo-strip">
@@ -527,6 +534,13 @@ export function RecipeScreen({ recipeId, members, onBack, onAdapt }: Props) {
         <EditRecipeModal
           recipeId={recipe.id}
           onClose={() => setEditOpen(false)}
+          onUpdated={refresh}
+        />
+      )}
+      {manualOpen && (
+        <ManualEditModal
+          recipe={recipe}
+          onClose={() => setManualOpen(false)}
           onUpdated={refresh}
         />
       )}
