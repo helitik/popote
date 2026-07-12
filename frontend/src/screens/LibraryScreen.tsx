@@ -1,5 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
-import type { ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import * as api from '../api';
 import { AddRecipeModal } from '../components/AddRecipeModal';
@@ -107,7 +106,11 @@ export function LibraryScreen({ active, members, equipment, onOpenRecipe }: Prop
   const [query, setQuery] = useState('');
   const [equipmentId, setEquipmentId] = useState<number | 'all'>('all');
   const [page, setPage] = useState(1);
+  // Recettes accumulées au fil du défilement infini (remises à zéro à la page 1).
+  const [items, setItems] = useState<RecipeCard[]>([]);
+  // Dernière réponse : sert aux compteurs (par type, total) et au nombre de pages.
   const [data, setData] = useState<RecipeListResponse | null>(null);
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
   // Incrémenté quand une fiche vient d'être créée : force le rechargement de la liste.
@@ -117,6 +120,7 @@ export function LibraryScreen({ active, members, equipment, onOpenRecipe }: Prop
 
   useEffect(() => {
     let cancelled = false;
+    setLoading(true);
     api
       .listRecipes({
         dish_type: dishType === 'all' ? undefined : dishType,
@@ -129,11 +133,15 @@ export function LibraryScreen({ active, members, equipment, onOpenRecipe }: Prop
         if (cancelled) return;
         setError(false);
         setData(res);
-        // La page demandée peut dépasser après un filtrage : on recale.
-        if (res.pages > 0 && page > res.pages) setPage(res.pages);
+        // Page 1 : nouvelle liste (filtre/recherche modifié). Sinon : on empile.
+        setItems((prev) => (res.page <= 1 ? res.items : [...prev, ...res.items]));
+        setLoading(false);
       })
       .catch(() => {
-        if (!cancelled) setError(true);
+        if (!cancelled) {
+          setError(true);
+          setLoading(false);
+        }
       });
     return () => {
       cancelled = true;
@@ -149,6 +157,29 @@ export function LibraryScreen({ active, members, equipment, onOpenRecipe }: Prop
       setPage(1);
     }
   }, [activeEquipment, equipmentId]);
+
+  // Défilement infini : un observateur surveille une sentinelle en bas de liste
+  // et charge la page suivante quand elle approche du viewport (prefetch 600 px).
+  const sentinelRef = useRef<HTMLDivElement | null>(null);
+  const hasMore = data ? data.page < data.pages : false;
+
+  useEffect(() => {
+    const el = sentinelRef.current;
+    if (!el || !hasMore || loading) return;
+    const obs = new IntersectionObserver(
+      (entries) => {
+        if (entries[0].isIntersecting) {
+          // On coupe l'observateur aussitôt pour éviter tout double-déclenchement ;
+          // il sera recréé à la fin du chargement si la sentinelle reste visible.
+          obs.disconnect();
+          setPage((p) => p + 1);
+        }
+      },
+      { rootMargin: '600px 0px' },
+    );
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, [hasMore, loading]);
 
   const filtering = dishType !== 'all' || debouncedQuery !== '' || equipmentId !== 'all';
 
@@ -177,45 +208,6 @@ export function LibraryScreen({ active, members, equipment, onOpenRecipe }: Prop
       </button>
     );
   });
-
-  const pages = data?.pages ?? 1;
-  const pageButtons: ReactNode[] = [];
-  if (pages > 1) {
-    pageButtons.push(
-      <button
-        key="prev"
-        className="page-btn"
-        disabled={page === 1}
-        aria-label="Précédent"
-        onClick={() => setPage((p) => Math.max(1, p - 1))}
-      >
-        ←
-      </button>,
-    );
-    for (let p = 1; p <= pages; p++) {
-      pageButtons.push(
-        <button
-          key={p}
-          className="page-btn"
-          aria-current={p === page}
-          onClick={() => setPage(p)}
-        >
-          {p}
-        </button>,
-      );
-    }
-    pageButtons.push(
-      <button
-        key="next"
-        className="page-btn"
-        disabled={page === pages}
-        aria-label="Suivant"
-        onClick={() => setPage((p) => Math.min(pages, p + 1))}
-      >
-        →
-      </button>,
-    );
-  }
 
   return (
     <section className={active ? 'screen active' : 'screen'} id="bibliotheque">
@@ -277,7 +269,7 @@ export function LibraryScreen({ active, members, equipment, onOpenRecipe }: Prop
         {error && (
           <div className="lib-empty">Impossible de charger les recettes pour le moment.</div>
         )}
-        {!error && data && data.items.length === 0 && (
+        {!error && data && items.length === 0 && (
           <div className="lib-empty">
             Aucune recette ne correspond.{' '}
             <a
@@ -293,7 +285,7 @@ export function LibraryScreen({ active, members, equipment, onOpenRecipe }: Prop
           </div>
         )}
         {!error &&
-          data?.items.map((r) => (
+          items.map((r) => (
             <RecipeCardView
               key={r.id}
               recipe={r}
@@ -303,12 +295,20 @@ export function LibraryScreen({ active, members, equipment, onOpenRecipe }: Prop
           ))}
       </div>
 
-      <div className="pagination">{pageButtons}</div>
+      {loading && items.length > 0 && (
+        <div className="pagination">
+          <div className="spinner" />
+        </div>
+      )}
+      <div ref={sentinelRef} aria-hidden="true" style={{ height: 1 }} />
 
       {addOpen && (
         <AddRecipeModal
           onClose={() => setAddOpen(false)}
-          onCreated={() => setReloadTick((t) => t + 1)}
+          onCreated={() => {
+            setPage(1);
+            setReloadTick((t) => t + 1);
+          }}
           onOpenRecipe={(id) => {
             setAddOpen(false);
             onOpenRecipe(id);
