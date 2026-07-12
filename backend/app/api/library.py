@@ -1,5 +1,6 @@
 """Bibliothèque : liste filtrée (type, appareil, recherche sans accents), fiche, photos,
-tips — et création par brief (F1 voie 2 : nom + brief et/ou photos transitoires).
+tips — création par brief (F1 voie 2 : nom + brief et/ou photos transitoires) et
+workflow de relecture des propositions (Idées : Approuver / Refuser, docs/15 §13).
 
 La recherche couvre titre + ingrédients + tags, insensible aux accents et à la
 casse (extension PostgreSQL `unaccent`, activée par la migration initiale).
@@ -30,6 +31,7 @@ from app.db.models import (
     RecipeIngredient,
     RecipeOrigin,
     RecipePhoto,
+    RecipeStatus,
     RecipeTag,
     Tag,
     Tip,
@@ -114,7 +116,6 @@ class RecipeCard(BaseModel):
     tags: list[str]
     badges: list[AdaptationBadge]
     equilibre: str | None  # note A–E du critère `equilibre`
-    needs_review: bool  # « 🆕 À relire » : approuvée mais jamais relue (approved_by vide)
 
 
 class RecipeListOut(BaseModel):
@@ -216,7 +217,6 @@ def _card(recipe: Recipe, equilibre: str | None = None) -> RecipeCard:
             for a in recipe.adaptations
         ],
         equilibre=equilibre,
-        needs_review=recipe.status.value == "approved" and recipe.approved_by is None,
     )
 
 
@@ -236,7 +236,9 @@ def list_recipes(
     page_size: int = Query(default=PAGE_SIZE_DEFAULT, ge=1, le=60),
     db: Session = Depends(get_db),
 ):
-    base = select(Recipe)
+    # La bibliothèque ne montre que les approuvées : les `proposed` vivent dans
+    # Idées, les `rejected` restent en base pour mémoire (motif de refus).
+    base = select(Recipe).where(Recipe.status == RecipeStatus.approved)
     if equipment_id is not None:
         base = base.where(
             exists(
@@ -261,8 +263,13 @@ def list_recipes(
         .limit(page_size)
     ).all()
 
-    # Compteurs des chips : par type, sur l'ensemble (indépendants des filtres — maquette).
-    count_rows = db.execute(select(Recipe.dish_type, func.count()).group_by(Recipe.dish_type))
+    # Compteurs des chips : par type, sur l'ensemble des approuvées
+    # (indépendants des filtres — maquette).
+    count_rows = db.execute(
+        select(Recipe.dish_type, func.count())
+        .where(Recipe.status == RecipeStatus.approved)
+        .group_by(Recipe.dish_type)
+    )
     counts: dict[DishType, int] = {row[0]: row[1] for row in count_rows}
     counts_by_type = {t.value: counts.get(t, 0) for t in DishType}
 
@@ -365,7 +372,6 @@ def get_recipe(recipe_id: int, db: Session = Depends(get_db)):
 
 class RecipePatch(BaseModel):
     batch_friendly: bool | None = None
-    reviewed_by: str | None = Field(default=None, max_length=80)  # marque « relue »
     household_verdict: HouseholdVerdict | None = None  # 👍/👎 de la popin de fin
 
 
@@ -374,8 +380,6 @@ def patch_recipe(recipe_id: int, payload: RecipePatch, db: Session = Depends(get
     recipe = _load_recipe(db, recipe_id)
     if payload.batch_friendly is not None:
         recipe.batch_friendly = payload.batch_friendly
-    if payload.reviewed_by is not None:
-        recipe.approved_by = payload.reviewed_by.strip() or "foyer"
     if payload.household_verdict is not None:
         recipe.household_verdict = payload.household_verdict
     return _card(recipe, _equilibre_map(db, [recipe.id]).get(recipe.id))
@@ -391,7 +395,6 @@ class BriefCreateOut(BaseModel):
     ingredient_count: int
     uncertain_fields: list[str]
     photo_analyzed: bool
-    pipeline_job_id: int
 
 
 @router.post("/recipes", response_model=BriefCreateOut, status_code=201)
@@ -401,12 +404,13 @@ def create_recipe_by_brief(
     photos: list[UploadFile] = File(default=[]),
     db: Session = Depends(get_db),
 ):
-    """Brief et/ou photo(s) transitoire(s) → fiche auto-approuvée (« À relire »).
+    """Brief et/ou photo(s) transitoire(s) → fiche `proposed`, à trancher ensuite
+    (Approuver / Éditer / Refuser — fiche ou onglet Idées, docs/15 §13).
 
     Le nom est optionnel : absent, le LLM titre la fiche d'après le brief.
-    Les photos sont un input LLM transitoire, jamais stockées (docs/02 F1). La
-    notation et les adaptations partent en job d'arrière-plan : les badges
-    apparaissent quand le pipeline a tourné.
+    Les photos sont un input LLM transitoire, jamais stockées (docs/02 F1).
+    Aucun pipeline ici : notation et adaptations partent à l'approbation —
+    un brief abandonné ne coûte aucun appel LLM supplémentaire.
     """
     name = (name or "").strip()
     brief = (brief or "").strip()
@@ -451,8 +455,6 @@ def create_recipe_by_brief(
         raise HTTPException(502, f"La rédaction de la fiche a échoué : {e}") from e
 
     recipe = create_recipe_from_extraction(db, extraction, origin=RecipeOrigin.brief)
-    db.commit()  # le job tourne dans une autre session : la recette doit être visible
-    job = enqueue_recipe_pipeline(recipe.id, recipe.title)
     return BriefCreateOut(
         id=recipe.id,
         title=recipe.title,
@@ -460,8 +462,76 @@ def create_recipe_by_brief(
         ingredient_count=len(recipe.ingredients),
         uncertain_fields=extraction.uncertain_fields,
         photo_analyzed=bool(photos),
-        pipeline_job_id=job.id,
     )
+
+
+# ── Idées : propositions à trancher (briefs, puis candidates du cron) ────────
+
+
+class IdeaCard(BaseModel):
+    id: int
+    title: str
+    dish_type: str
+    origin: str  # distingue visuellement `brief` des futures `ai_suggested`
+    created_at: dt.datetime
+
+
+@router.get("/ideas", response_model=list[IdeaCard])
+def list_ideas(db: Session = Depends(get_db)):
+    """Recettes `proposed` non tranchées, les plus récentes d'abord."""
+    rows = db.scalars(
+        select(Recipe)
+        .where(Recipe.status == RecipeStatus.proposed)
+        .order_by(Recipe.created_at.desc(), Recipe.id.desc())
+    ).all()
+    return [
+        IdeaCard(
+            id=r.id,
+            title=r.title,
+            dish_type=r.dish_type.value,
+            origin=r.origin.value,
+            created_at=r.created_at,
+        )
+        for r in rows
+    ]
+
+
+class ApproveIn(BaseModel):
+    approved_by: str | None = Field(default=None, max_length=80)  # prénom optionnel
+
+
+@router.post("/recipes/{recipe_id}/approve", response_model=RecipeCard)
+def approve_recipe(
+    recipe_id: int, payload: ApproveIn | None = None, db: Session = Depends(get_db)
+):
+    """`proposed` → `approved` : la recette entre en bibliothèque et le pipeline
+    notation + adaptations démarre (les badges apparaissent quand il a tourné)."""
+    recipe = _load_recipe(db, recipe_id)
+    if recipe.status != RecipeStatus.proposed:
+        raise HTTPException(409, f"Recette déjà tranchée (statut {recipe.status.value})")
+    recipe.status = RecipeStatus.approved
+    recipe.approved_at = dt.datetime.now(dt.UTC)
+    recipe.approved_by = ((payload.approved_by if payload else None) or "").strip() or "foyer"
+    db.commit()  # le job tourne dans une autre session : le statut doit être visible
+    enqueue_recipe_pipeline(recipe.id, recipe.title)
+    return _card(recipe, _equilibre_map(db, [recipe.id]).get(recipe.id))
+
+
+class RejectIn(BaseModel):
+    reason: str | None = Field(default=None, max_length=500)  # motif optionnel
+
+
+@router.post("/recipes/{recipe_id}/reject", response_model=RecipeCard)
+def reject_recipe(
+    recipe_id: int, payload: RejectIn | None = None, db: Session = Depends(get_db)
+):
+    """`proposed` → `rejected` (+ motif optionnel). Aucun appel LLM."""
+    recipe = _load_recipe(db, recipe_id)
+    if recipe.status != RecipeStatus.proposed:
+        raise HTTPException(409, f"Recette déjà tranchée (statut {recipe.status.value})")
+    recipe.status = RecipeStatus.rejected
+    recipe.rejection_reason = ((payload.reason if payload else None) or "").strip() or None
+    return _card(recipe, _equilibre_map(db, [recipe.id]).get(recipe.id))
 
 
 # ── Adapter : résolution SANS LLM (F3, docs/15 §1-2) ─────────────────────────
@@ -498,14 +568,15 @@ class RecipeEditOut(BaseModel):
     id: int
     title: str
     uncertain_fields: list[str]
-    pipeline_job_id: int
+    pipeline_job_id: int | None
 
 
 @router.post("/recipes/{recipe_id}/edit", response_model=RecipeEditOut)
 def edit_recipe_by_prompt(recipe_id: int, payload: RecipeEditIn, db: Session = Depends(get_db)):
     """Consigne libre → fiche régénérée + re-notation + re-adaptations (job).
 
-    La fiche repasse « À relire » (approved_by vidé) : c'est une régénération LLM.
+    Sur une recette encore `proposed`, pas de pipeline : il partira à
+    l'approbation, sur la fiche éditée.
     """
     recipe = _load_recipe(db, recipe_id)
     current = recipe_to_extraction_payload(recipe)
@@ -531,14 +602,15 @@ def edit_recipe_by_prompt(recipe_id: int, payload: RecipeEditIn, db: Session = D
         raise HTTPException(502, f"La mise à jour de la fiche a échoué : {e}") from e
 
     apply_extraction(db, recipe, extraction)
-    recipe.approved_by = None
-    db.commit()  # le job tourne dans une autre session
-    job = enqueue_recipe_pipeline(recipe.id, recipe.title)
+    job = None
+    if recipe.status == RecipeStatus.approved:
+        db.commit()  # le job tourne dans une autre session
+        job = enqueue_recipe_pipeline(recipe.id, recipe.title)
     return RecipeEditOut(
         id=recipe.id,
         title=recipe.title,
         uncertain_fields=extraction.uncertain_fields,
-        pipeline_job_id=job.id,
+        pipeline_job_id=job.id if job else None,
     )
 
 

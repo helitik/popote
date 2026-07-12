@@ -1,4 +1,5 @@
-"""Création par brief (F1 voie 2) : nom + brief et/ou photos → fiche « À relire »."""
+"""Création par brief (F1 voie 2) : brief et/ou photos → fiche `proposed`, puis
+Approuver (pipeline) / Refuser (motif, aucun LLM) — workflow Idées, docs/15 §13."""
 
 import io
 import json
@@ -96,7 +97,7 @@ def test_create_by_brief_text(client, db, httpx_mock, no_pipeline, cleanup_recip
     assert body["ingredient_count"] == 2
     assert body["uncertain_fields"] == ["cook_time_min"]
     assert body["photo_analyzed"] is False
-    assert no_pipeline == [body["id"]]  # le pipeline est bien déclenché
+    assert no_pipeline == []  # aucun pipeline à la création : il part à l'approbation
 
     # L'appel est parti sur l'alias TEXTE, voie tool_choice auto.
     request = httpx_mock.get_requests()[0]
@@ -106,17 +107,68 @@ def test_create_by_brief_text(client, db, httpx_mock, no_pipeline, cleanup_recip
 
     detail = client.get(f"/api/recipes/{body['id']}").json()
     assert detail["origin"] == "brief"
-    assert detail["status"] == "approved"
-    assert detail["needs_review"] is True  # badge « 🆕 À relire »
+    assert detail["status"] == "proposed"
     assert [i["canonical_name"] for i in detail["ingredients"]] == [
         "lentille corail", "lait de coco",
     ]
     assert detail["equipments"] == ["Autocuiseur"]  # « casserole » filtrée (ustensile)
     assert sorted(detail["tags"]) == ["rapide", "végé"]
 
-    # Marquer relue → le badge tombe.
-    client.patch(f"/api/recipes/{body['id']}", json={"reviewed_by": "testeur"})
-    assert client.get(f"/api/recipes/{body['id']}").json()["needs_review"] is False
+    # Non tranchée : dans Idées, pas dans la bibliothèque.
+    ideas = client.get("/api/ideas").json()
+    assert [i["id"] for i in ideas if i["id"] == body["id"]] == [body["id"]]
+    assert ideas[0]["origin"] == "brief"
+    library = client.get("/api/recipes", params={"q": EXTRACTION["title"]}).json()
+    assert library["total"] == 0
+
+
+def test_approve_enters_library_and_runs_pipeline(
+    client, db, httpx_mock, no_pipeline, cleanup_recipes
+):
+    """brief → proposed → approve : pipeline déclenché, approved_at/by renseignés."""
+    httpx_mock.add_response(json=_completion(tool_args=EXTRACTION))
+    recipe_id = client.post("/api/recipes", data={"brief": "Un dahl végé."}).json()["id"]
+    assert no_pipeline == []
+
+    resp = client.post(f"/api/recipes/{recipe_id}/approve")
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["status"] == "approved"
+    assert no_pipeline == [recipe_id]  # notation + adaptations partent maintenant
+
+    detail = client.get(f"/api/recipes/{recipe_id}").json()
+    assert detail["approved_at"] is not None
+    assert detail["approved_by"] == "foyer"
+    assert client.get("/api/ideas").json() == []  # tranchée : sortie des Idées
+    library = client.get("/api/recipes", params={"q": EXTRACTION["title"]}).json()
+    assert library["total"] == 1
+
+    # Déjà tranchée : re-approuver ou refuser est un conflit.
+    assert client.post(f"/api/recipes/{recipe_id}/approve").status_code == 409
+    assert client.post(f"/api/recipes/{recipe_id}/reject").status_code == 409
+
+
+def test_reject_stores_reason_without_any_llm_call(
+    client, db, httpx_mock, no_pipeline, cleanup_recipes
+):
+    """brief → reject : motif stocké, pas de pipeline ni d'appel LLM supplémentaire."""
+    httpx_mock.add_response(json=_completion(tool_args=EXTRACTION))
+    recipe_id = client.post("/api/recipes", data={"brief": "Un dahl végé."}).json()["id"]
+
+    resp = client.post(
+        f"/api/recipes/{recipe_id}/reject", json={"reason": "Trop proche du dahl existant"}
+    )
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["status"] == "rejected"
+    assert no_pipeline == []
+    assert len(httpx_mock.get_requests()) == 1  # seul l'appel d'extraction est parti
+
+    detail = client.get(f"/api/recipes/{recipe_id}").json()
+    assert detail["rejection_reason"] == "Trop proche du dahl existant"
+    assert client.get("/api/ideas").json() == []
+    library = client.get("/api/recipes", params={"q": EXTRACTION["title"]}).json()
+    assert library["total"] == 0  # les refusées ne rentrent pas en bibliothèque
 
 
 def test_create_by_brief_with_photo_uses_vision_alias(

@@ -7,7 +7,6 @@ d'appareils vers le parc du foyer, filtre des ustensiles, tags en minuscules.
 
 from __future__ import annotations
 
-import datetime as dt
 import re
 
 from sqlalchemy import select
@@ -175,14 +174,14 @@ def recipe_to_extraction_payload(recipe: Recipe) -> dict:
 def create_recipe_from_extraction(
     db: Session, extraction: RecipeExtraction, *, origin: RecipeOrigin
 ) -> Recipe:
-    """Recette auto-approuvée (création par brief) — `approved_by` reste vide :
-    c'est ce qui porte le badge « 🆕 À relire » (docs/15 §9, relecture = prénom)."""
+    """Recette `proposed` : elle attend Approuver / Éditer / Refuser (fiche ou
+    onglet Idées, docs/15 §13). Le pipeline notation + adaptations part à
+    l'approbation — pas ici."""
     recipe = Recipe(
         title=extraction.title,
         dish_type=DishType(extraction.dish_type),
         origin=origin,
-        status=RecipeStatus.approved,
-        approved_at=dt.datetime.now(dt.UTC),
+        status=RecipeStatus.proposed,
     )
     db.add(recipe)
     db.flush()

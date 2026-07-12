@@ -39,8 +39,9 @@ def test_edit_by_prompt(client, db, httpx_mock, stub_background_jobs, brief_reci
     }
     httpx_mock.add_response(json=_completion(tool_args=edited))
 
-    # La fiche avait été marquée relue : l'édition doit la remettre « à relire ».
-    client.patch(f"/api/recipes/{brief_recipe}", json={"reviewed_by": "testeur"})
+    # Recette approuvée : l'édition doit re-noter et re-adapter.
+    client.post(f"/api/recipes/{brief_recipe}/approve")
+    stub_background_jobs["pipeline"].clear()
 
     resp = client.post(
         f"/api/recipes/{brief_recipe}/edit",
@@ -61,7 +62,22 @@ def test_edit_by_prompt(client, db, httpx_mock, stub_background_jobs, brief_reci
     assert [i["canonical_name"] for i in detail["ingredients"]] == [
         "lentille corail", "échalote",
     ]
-    assert detail["needs_review"] is True
+
+
+def test_edit_proposed_recipe_defers_pipeline(
+    client, httpx_mock, stub_background_jobs, brief_recipe
+):
+    """Éditer une fiche encore `proposed` ne déclenche pas le pipeline : il
+    partira à l'approbation, sur la fiche éditée."""
+    httpx_mock.add_response(json=_completion(tool_args=EXTRACTION))
+
+    resp = client.post(
+        f"/api/recipes/{brief_recipe}/edit", json={"prompt": "Réduis le sel"}
+    )
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["pipeline_job_id"] is None
+    assert stub_background_jobs["pipeline"] == []
 
 
 class TestProfileRegen:
