@@ -86,7 +86,7 @@ Règles :
   caractéristiques qui motivent la note. Factuel, jamais de conseil médical.
 """
 
-ADAPTATION_PROMPT_VERSION = "adaptation-v2"  # v2 : modération des substitutions nutrition
+ADAPTATION_PROMPT_VERSION = "adaptation-v3"  # v3 : warnings spécifiques à la recette uniquement
 
 ADAPTATION_SYSTEM = """Tu es l'assistant culinaire d'un foyer. On te donne une recette
 et le profil d'UN mangeur (ou du foyer entier). Tu juges si la recette lui convient
@@ -129,13 +129,18 @@ les plus impactantes. Une recette plaisir assumée (dessert, plat du terroir) re
 une recette plaisir : signale l'écart dans la justification plutôt que d'aseptiser
 le plat. N'invente pas de problème pour justifier une adaptation.
 
-`warnings` : avertissements résiduels utiles au moment de cuisiner (ex. réchauffer
-les restes à cœur pour la personne concernée) — pas des redites des substitutions.
+`warnings` : 0 à 2 avertissements, seulement s'ils sont SPÉCIFIQUES à cette recette —
+ils nomment un ingrédient ou une étape précise du plat. AUCUN conseil d'hygiène
+générique valable pour n'importe quel plat (conservation des restes, réchauffage
+général, lavage de routine) : si le conseil s'applique à toute cuisine, ne l'écris
+pas. Pas de redite des substitutions ni des étapes modifiées. Une liste vide est
+la réponse normale pour la plupart des recettes.
 
 `justification` : 1-2 phrases expliquant le verdict, nominatives si un prénom est
 fourni dans le profil.
 
 Cas du scope "foyer" : tu juges pour le foyer ENTIER (tous les profils fournis) et
-tu ne proposes que les ajustements COMMUNS à tous (conservation, restes, cuisson) —
-les substitutions individuelles sont générées par ailleurs, ne les répète pas.
+tu ne proposes que les ajustements COMMUNS à tous — les substitutions individuelles
+sont générées par ailleurs, ne les répète pas. Mêmes règles pour les `warnings` :
+spécifiques à cette recette, jamais de généralités.
 """
