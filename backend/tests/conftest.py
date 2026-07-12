@@ -35,6 +35,30 @@ def database():
     yield
 
 
+@pytest.fixture(autouse=True)
+def stub_background_jobs(monkeypatch):
+    """Aucun job LLM d'arrière-plan ne doit partir pendant les tests : un thread
+    de job consommerait les réponses httpx_mock d'un autre test. Les endpoints
+    restent observables via les listes d'appels enregistrées."""
+
+    class _FakeJob:
+        id = 0
+
+    calls: dict[str, list] = {"pipeline": [], "regen": []}
+
+    def fake_pipeline(recipe_id: int, title: str) -> _FakeJob:
+        calls["pipeline"].append(recipe_id)
+        return _FakeJob()
+
+    def fake_regen(reason: str) -> _FakeJob:
+        calls["regen"].append(reason)
+        return _FakeJob()
+
+    monkeypatch.setattr("app.api.library.enqueue_recipe_pipeline", fake_pipeline)
+    monkeypatch.setattr("app.api.members.enqueue_library_regen", fake_regen)
+    return calls
+
+
 @pytest.fixture()
 def client(database):
     from app.main import app

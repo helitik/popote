@@ -2,16 +2,22 @@
 
 Règle de cohérence (docs/01, maquette) : « Toxo non-immunisée » est un sous-état
 révélé sous Grossesse — décocher Grossesse retire aussi la toxo.
+
+Changement de profil (états/objectifs cochés, membre ajouté/retiré) → job de
+régénération batch de la bibliothèque (docs/15 §4). Régime/appétit/consignes
+libres ne déclenchent PAS (la textarea sauvegarde en continu — ce serait un job
+de 200+ appels LLM par frappe) ; ils seront pris au prochain re-jugement.
 """
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.api.household import current_household
 from app.db.base import get_db
 from app.db.models import (
+    Adaptation,
     Appetite,
     Diet,
     Equipment,
@@ -22,6 +28,7 @@ from app.db.models import (
     RatingCriterion,
     State,
 )
+from app.services.pipeline import enqueue_library_regen
 
 router = APIRouter(tags=["members"])
 
@@ -172,6 +179,8 @@ def create_member(payload: MemberIn, db: Session = Depends(get_db)):
     _set_links(db, member, state_ids, payload.goal_ids)
     db.add(member)
     db.flush()
+    db.commit()  # le job lit dans une autre session
+    enqueue_library_regen(f"Nouveau membre « {member.name} » — jugement de la bibliothèque")
     return _member_out(member)
 
 
@@ -179,16 +188,27 @@ def create_member(payload: MemberIn, db: Session = Depends(get_db)):
 def update_member(member_id: int, payload: MemberIn, db: Session = Depends(get_db)):
     member = _load_member(db, member_id)
     state_ids = _apply_state_coherence(db, payload.state_ids)
+    old_states = {ms.state_id for ms in member.states}
+    old_goals = {mg.goal_id for mg in member.goals}
     member.name = payload.name
     member.diet = payload.diet
     member.appetite = payload.appetite
     member.free_notes = payload.free_notes
     _set_links(db, member, state_ids, payload.goal_ids)
     db.flush()
+    if old_states != set(state_ids) or old_goals != set(payload.goal_ids):
+        db.commit()  # le job lit dans une autre session
+        enqueue_library_regen(
+            f"Profil de « {member.name} » modifié — re-jugement de la bibliothèque"
+        )
     return _member_out(member)
 
 
 @router.delete("/members/{member_id}", status_code=204)
 def delete_member(member_id: int, db: Session = Depends(get_db)):
     member = _load_member(db, member_id)
+    db.execute(delete(Adaptation).where(Adaptation.member_id == member.id))
+    name = member.name
     db.delete(member)
+    db.commit()
+    enqueue_library_regen(f"Membre « {name} » retiré — re-jugement de la bibliothèque")

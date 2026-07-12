@@ -7,6 +7,7 @@ casse (extension PostgreSQL `unaccent`, activée par la migration initiale).
 
 import base64
 import datetime as dt
+import json
 import uuid
 from pathlib import Path
 
@@ -34,10 +35,19 @@ from app.db.models import (
     TipOrigin,
 )
 from app.llm.client import LlmClient, LlmError
-from app.llm.prompts import BRIEF_EXTRACTION_PROMPT_VERSION, BRIEF_EXTRACTION_SYSTEM
+from app.llm.prompts import (
+    BRIEF_EXTRACTION_PROMPT_VERSION,
+    BRIEF_EXTRACTION_SYSTEM,
+    EDIT_PROMPT_VERSION,
+    EDIT_SYSTEM,
+)
 from app.schemas.extraction import RecipeExtraction
 from app.services.pipeline import enqueue_recipe_pipeline
-from app.services.recipe_write import create_recipe_from_extraction
+from app.services.recipe_write import (
+    apply_extraction,
+    create_recipe_from_extraction,
+    recipe_to_extraction_payload,
+)
 
 router = APIRouter(tags=["library"])
 
@@ -443,6 +453,61 @@ def create_recipe_by_brief(
         ingredient_count=len(recipe.ingredients),
         uncertain_fields=extraction.uncertain_fields,
         photo_analyzed=bool(photos),
+        pipeline_job_id=job.id,
+    )
+
+
+# ── Édition de la fiche par prompt (✏️, fonctions transverses docs/02) ───────
+
+
+class RecipeEditIn(BaseModel):
+    prompt: str = Field(min_length=1, max_length=2000)
+
+
+class RecipeEditOut(BaseModel):
+    id: int
+    title: str
+    uncertain_fields: list[str]
+    pipeline_job_id: int
+
+
+@router.post("/recipes/{recipe_id}/edit", response_model=RecipeEditOut)
+def edit_recipe_by_prompt(recipe_id: int, payload: RecipeEditIn, db: Session = Depends(get_db)):
+    """Consigne libre → fiche régénérée + re-notation + re-adaptations (job).
+
+    La fiche repasse « À relire » (approved_by vidé) : c'est une régénération LLM.
+    """
+    recipe = _load_recipe(db, recipe_id)
+    current = recipe_to_extraction_payload(recipe)
+    try:
+        extraction = LlmClient().structured_call(
+            function=AiFunction.extraction,
+            schema=RecipeExtraction,
+            messages=[
+                {"role": "system", "content": EDIT_SYSTEM},
+                {
+                    "role": "user",
+                    "content": (
+                        f"Fiche actuelle (JSON) :\n{json.dumps(current, ensure_ascii=False)}\n\n"
+                        f"Consigne de modification :\n{payload.prompt.strip()}\n\n"
+                        "Renvoie la fiche complète mise à jour."
+                    ),
+                },
+            ],
+            prompt_version=EDIT_PROMPT_VERSION,
+            db=db,
+        )
+    except LlmError as e:
+        raise HTTPException(502, f"La mise à jour de la fiche a échoué : {e}") from e
+
+    apply_extraction(db, recipe, extraction)
+    recipe.approved_by = None
+    db.commit()  # le job tourne dans une autre session
+    job = enqueue_recipe_pipeline(recipe.id, recipe.title)
+    return RecipeEditOut(
+        id=recipe.id,
+        title=recipe.title,
+        uncertain_fields=extraction.uncertain_fields,
         pipeline_job_id=job.id,
     )
 

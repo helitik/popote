@@ -135,6 +135,43 @@ def apply_extraction(db: Session, recipe: Recipe, extraction: RecipeExtraction) 
     db.flush()
 
 
+def recipe_to_extraction_payload(recipe: Recipe) -> dict:
+    """Fiche actuelle au format `RecipeExtraction` — entrée de l'édition par prompt."""
+    return {
+        "title": recipe.title,
+        "description": recipe.description,
+        "dish_type": recipe.dish_type.value,
+        "base_servings": recipe.base_servings,
+        "prep_time_min": recipe.prep_time_min,
+        "cook_time_min": recipe.cook_time_min,
+        "difficulty": recipe.difficulty.value if recipe.difficulty else None,
+        "batch_friendly": recipe.batch_friendly,
+        "equipments": [re_.equipment.name for re_ in recipe.equipments],
+        "ingredients": [
+            {
+                "original_label": ri.original_label,
+                "canonical_name": ri.ingredient.canonical_name,
+                "quantity": float(ri.quantity) if ri.quantity is not None else None,
+                "unit": ri.unit.value,
+                "optional": ri.optional,
+                "group_label": ri.group_label,
+            }
+            for ri in recipe.ingredients
+        ],
+        "steps": [
+            {
+                "position": s.position,
+                "instruction": s.instruction,
+                "duration_min": s.duration_min,
+                "technique": s.technique,
+                "safety_alert": s.safety_alert,
+            }
+            for s in recipe.steps
+        ],
+        "tags": [rt.tag.label for rt in recipe.tags],
+    }
+
+
 def create_recipe_from_extraction(
     db: Session, extraction: RecipeExtraction, *, origin: RecipeOrigin
 ) -> Recipe:

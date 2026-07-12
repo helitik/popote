@@ -48,6 +48,20 @@ livre de recettes. Rédige la fiche complète et réaliste correspondante :
 - `multi_recipes_in_pdf` reste false.
 """
 
+EDIT_PROMPT_VERSION = "edit-v1"
+
+EDIT_SYSTEM = EXTRACTION_SYSTEM + """
+Tu reçois une fiche recette EXISTANTE (JSON) et une consigne de modification en
+langage naturel. Renvoie la fiche COMPLÈTE mise à jour, au même schéma :
+- applique la consigne ET ses conséquences directes (ingrédients, étapes, temps,
+  équipements, tags, batch_friendly si le sens change) ;
+- tout le reste reste STRICTEMENT identique — ne reformule pas, ne réordonne pas,
+  ne « corrige » pas ce qui n'est pas visé par la consigne ;
+- le titre ne change que si la consigne le demande ou le rend faux ;
+- si la consigne est inapplicable (ingrédient absent, contradiction), applique ce
+  qui peut l'être et signale le reste dans `uncertain_fields`.
+"""
+
 RATING_PROMPT_VERSION = "rating-v1"
 
 RATING_SYSTEM = """Tu es le nutritionniste d'un livre de recettes familial.

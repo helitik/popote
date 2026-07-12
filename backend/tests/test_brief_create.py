@@ -66,21 +66,10 @@ def _completion(content: str | None = None, tool_args: dict | None = None) -> di
     }
 
 
-class _FakeJob:
-    id = 1
-
-
 @pytest.fixture()
-def no_pipeline(monkeypatch):
-    """Neutralise le job d'arrière-plan : ses appels LLM parasiteraient les mocks."""
-    calls: list[int] = []
-
-    def fake_enqueue(recipe_id: int, title: str) -> _FakeJob:
-        calls.append(recipe_id)
-        return _FakeJob()
-
-    monkeypatch.setattr("app.api.library.enqueue_recipe_pipeline", fake_enqueue)
-    return calls
+def no_pipeline(stub_background_jobs):
+    """Appels pipeline capturés par le stub autouse (conftest)."""
+    return stub_background_jobs["pipeline"]
 
 
 @pytest.fixture()
