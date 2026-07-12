@@ -31,7 +31,69 @@ recettes approuvées.
 | IA | LiteLLM (OpenAI-compatible), structured output / tool use |
 | Déploiement | Docker Compose |
 
+## Structure
+
+```
+backend/        API FastAPI + SQLAlchemy/Alembic (25 tables) + client LiteLLM
+frontend/       PWA React TS (Vite), design system « Popote »
+scripts/seed/   seed offline : PDF scannés → vision LLM → JSON relus → insert
+deploy/         exemple de vhost reverse-proxy (placeholders)
+```
+
+## Développement
+
+Prérequis : [uv](https://docs.astral.sh/uv/), Node ≥ 20, Docker.
+
+```bash
+# Base locale (pgvector) + migrations
+docker run -d --name cookbook-pg -e POSTGRES_USER=cookbook -e POSTGRES_PASSWORD=cookbook \
+  -e POSTGRES_DB=cookbook -p 5433:5432 pgvector/pgvector:pg16
+cd backend && uv sync && uv run alembic upgrade head
+
+# API (http://localhost:8000/api/docs)
+uv run uvicorn app.main:app --reload --port 8000
+
+# Front (http://localhost:5173, proxy /api → :8000)
+cd frontend && npm install && npm run dev
+
+# Qualité
+cd backend && uv run ruff check . && uv run mypy app && uv run pytest
+cd frontend && npm run typecheck && npm run build
+```
+
+Variables d'environnement : voir `.env.example` (le `.env` n'est jamais versionné).
+
+Test LLM de bout en bout (journalisé dans `ai_call_log`) :
+
+```bash
+uv run --env-file ../.env python -m app.cli llm-test            # alias texte
+uv run --env-file ../.env python -m app.cli llm-test --image p.png  # alias vision
+```
+
+## Seed offline (amorçage de la bibliothèque)
+
+Les scans (privés, non versionnés) sont traités hors application :
+
+```bash
+uv run --project backend --env-file .env python scripts/seed/extract.py
+# → relecture humaine des JSON de seed/out/ (champs _a_relire, _skip)
+uv run --project backend --env-file .env python scripts/seed/insert.py --approved-by <prénom>
+```
+
+L'insert est rejouable : relancer après correction remplace les recettes du
+scan concerné (`origin=paper`, statut `approved`).
+
+## Déploiement
+
+Stack Docker Compose (Portainer « Git repository », images buildées sur l'hôte) :
+`postgres` (pgvector) + `backend` (migrations au démarrage) + `frontend`
+(nginx : statique + proxy `/api` et `/media`). Seul le front est publié
+(`FRONT_PORT`), derrière un reverse proxy interne — voir
+`deploy/traefik-cookbook.example.yml`. L'app est strictement interne
+(LAN + VPN) : pas d'auth applicative en V1.
+
 ## Statut
 
-🚧 En développement. Ce dépôt contient le code de l'application ; les documents
-de conception et les données du foyer restent privés.
+🚧 En développement — session 1 « Fondations » : socle, profils, seed offline,
+bibliothèque. Ce dépôt contient le code de l'application ; les documents de
+conception et les données du foyer restent privés.
