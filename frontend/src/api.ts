@@ -6,6 +6,7 @@ import type {
   DishType,
   FreedReason,
   GenerateIdeasResult,
+  GeneratePlanResult,
   HouseholdVerdict,
   Household,
   HouseholdEquipment,
@@ -213,6 +214,15 @@ export const updateRecipeManual = (id: number, payload: RecipeManualEdit) =>
     courante. 404 « riche » si aucun plan (detail = PlanMissingDetail). */
 export const getPlan = (start?: string) =>
   request<WeekPlanOut>(`/plans${start ? `?start=${start}` : ''}`);
+
+/** Lance la planification d'une semaine en job de fond (même moteur que le cron).
+    `start_date` : le lundi cible (défaut serveur : lundi prochain). `force` :
+    régénère une semaine déjà planifiée. Suivi via listJobs (kind=week_plan). */
+export const generatePlan = (payload: {
+  start_date?: string;
+  orientation?: string;
+  force?: boolean;
+}) => request<GeneratePlanResult>('/plans/generate', json('POST', payload));
 
 /** Les ≤ 4 plats présélectionnés du picker « ✏️ Modifier » (sélection code). */
 export const getMealSuggestions = (mealId: number) =>

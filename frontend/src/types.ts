@@ -300,6 +300,12 @@ export interface GenerateIdeasResult {
   job_id: number;
 }
 
+/** Réponse de POST /plans/generate — planification d'une semaine en job de fond. */
+export interface GeneratePlanResult {
+  job_id: number;
+  start_date: string; // lundi ISO effectivement planifié
+}
+
 // ── Jobs de fond (GET /admin/jobs) ───────────────────────────────────────────
 
 export type JobStatus = 'queued' | 'running' | 'done' | 'failed';

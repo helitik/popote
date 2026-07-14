@@ -4,6 +4,7 @@ import { useSearchParams } from 'react-router-dom';
 import * as api from '../api';
 import { ChangeMealModal } from '../components/ChangeMealModal';
 import { FreeMealModal } from '../components/FreeMealModal';
+import { GeneratePlanModal } from '../components/GeneratePlanModal';
 import type { HouseholdVerdict, MealOut, PlanMissingDetail, WeekPlanOut } from '../types';
 import { photoFor, plural } from '../ui';
 import {
@@ -324,6 +325,9 @@ export function WeekScreen({ active, onOpenRecipe }: Props) {
   const [reloadTick, setReloadTick] = useState(0);
   const [pickerMeal, setPickerMeal] = useState<MealOut | null>(null);
   const [freeTarget, setFreeTarget] = useState<MealOut | null>(null);
+  // Planification manuelle : null (fermée), 'create' (semaine vierge) ou
+  // 'regenerate' (remplace un plan existant, force=true).
+  const [genMode, setGenMode] = useState<null | 'create' | 'regenerate'>(null);
 
   useEffect(() => {
     if (!active) return;
@@ -356,18 +360,16 @@ export function WeekScreen({ active, onOpenRecipe }: Props) {
   const shownMissing = missing != null && missing.start_date === start ? missing : null;
   const loading = shown == null && shownMissing == null && !loadError;
 
-  // ── Navigation : ← la semaine existante la plus proche (le 404 riche la
-  // fournit aussi), la semaine courante restant toujours atteignable. ──
+  // ── Navigation par pas d'une semaine. Vers l'avant c'est toujours ouvert :
+  // on peut atteindre une semaine à venir non encore générée pour la planifier
+  // sans attendre le cron. Vers l'arrière on s'arrête au bord du passé vide —
+  // tant qu'on reste ≥ semaine courante, ou qu'il existe une semaine générée
+  // plus ancienne (le 404 « riche » la signale via prev_start). ──
   const refPrev = shown?.prev_start ?? shownMissing?.prev_start ?? null;
-  const refNext = shown?.next_start ?? shownMissing?.next_start ?? null;
-  const prevCandidates = [refPrev, currentMonday < start ? currentMonday : null].filter(
-    (s): s is string => s != null,
-  );
-  const nextCandidates = [refNext, currentMonday > start ? currentMonday : null].filter(
-    (s): s is string => s != null,
-  );
-  const prevTarget = prevCandidates.length > 0 ? prevCandidates.sort().at(-1)! : null;
-  const nextTarget = nextCandidates.length > 0 ? nextCandidates.sort()[0] : null;
+  const prevStep = addDaysISO(start, -7);
+  const nextStep = addDaysISO(start, 7);
+  const prevTarget = prevStep >= currentMonday || refPrev != null ? prevStep : null;
+  const nextTarget = nextStep;
 
   const goToWeek = (iso: string) => {
     const next = new URLSearchParams(searchParams);
@@ -381,6 +383,7 @@ export function WeekScreen({ active, onOpenRecipe }: Props) {
     ? formatRange(shown.start_date, shown.end_date)
     : formatRange(start, addDaysISO(start, 6));
   const isPastWeek = start < currentMonday;
+  const isFutureWeek = start > currentMonday;
 
   // ── Mises à jour locales (optimistic UI léger, réponse serveur) ─────────────
 
@@ -427,6 +430,11 @@ export function WeekScreen({ active, onOpenRecipe }: Props) {
             On cuisine une fois par jour, le soir — le midi suivant, c'est les restes.
           </p>
         </div>
+        {shown != null && isFutureWeek && (
+          <button className="btn" onClick={() => setGenMode('regenerate')}>
+            ↻ Régénérer la semaine
+          </button>
+        )}
       </div>
 
       <div className="week-nav">
@@ -466,10 +474,21 @@ export function WeekScreen({ active, onOpenRecipe }: Props) {
 
       {shownMissing != null && (
         <div className="card" style={{ padding: '42px 24px', textAlign: 'center' }}>
-          <p className="muted" style={{ maxWidth: '48ch', margin: '0 auto' }}>
-            Pas encore de semaine générée pour ces dates. Le planning se génère automatiquement
-            chaque semaine — la semaine prévue apparaît ici dès que le cron est passé.
-          </p>
+          {start >= currentMonday ? (
+            <>
+              <p className="muted" style={{ maxWidth: '48ch', margin: '0 auto 16px' }}>
+                Pas encore de semaine planifiée pour ces dates. Le planning se compose tout seul
+                chaque semaine — ou lance-le maintenant sans attendre le cron.
+              </p>
+              <button className="btn primary" onClick={() => setGenMode('create')}>
+                ✨ Planifier cette semaine
+              </button>
+            </>
+          ) : (
+            <p className="muted" style={{ maxWidth: '48ch', margin: '0 auto' }}>
+              Aucune semaine n'a été planifiée pour ces dates.
+            </p>
+          )}
         </div>
       )}
 
@@ -538,6 +557,15 @@ export function WeekScreen({ active, onOpenRecipe }: Props) {
           isPast={freeTarget.date < todayIso}
           onClose={() => setFreeTarget(null)}
           onSaved={applyMeal}
+        />
+      )}
+      {genMode != null && (
+        <GeneratePlanModal
+          startDate={start}
+          rangeLabel={range}
+          mode={genMode}
+          onClose={() => setGenMode(null)}
+          onDone={() => setReloadTick((t) => t + 1)}
         />
       )}
     </section>
