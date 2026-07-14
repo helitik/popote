@@ -1,6 +1,8 @@
-# 🍲 Popote
+<p align="center">
+  <img src="design_system/assets/banner.png" alt="Popote — cuisine pour votre foyer" width="820">
+</p>
 
-Livre de recettes familial supervisé par IA, auto-hébergé.
+<p align="center"><b>Livre de recettes familial supervisé par IA, auto-hébergé.</b></p>
 
 Popote ne se contente pas de filtrer un catalogue : il **adapte chaque recette au
 profil réel du foyer** — états physiologiques (ex. grossesse), objectifs santé,
@@ -42,7 +44,18 @@ deploy/         exemple de vhost reverse-proxy (placeholders)
 
 ## Développement
 
-Prérequis : [uv](https://docs.astral.sh/uv/), Node ≥ 20, Docker.
+Prérequis : Docker (et, pour lancer hors conteneur : [uv](https://docs.astral.sh/uv/), Node ≥ 20).
+
+Le plus simple — toute la stack en dév (hot-reload back & front, ports exposés) :
+
+```bash
+# .env : renseigner les accès LiteLLM (le reste a des défauts dans le compose)
+docker compose up -d --build
+# Front → http://localhost:5173 (Vite + HMR) · API → http://localhost:8000/api/docs
+# PG    → localhost:5433 (accès direct : psql, tests)
+```
+
+Hors conteneur (au besoin) :
 
 ```bash
 # Base locale (pgvector) + migrations
@@ -116,12 +129,11 @@ scan concerné (`origin=paper`, statut `approved`).
 
 ## Déploiement
 
-Stack Docker Compose (Portainer « Git repository », images buildées sur l'hôte) :
-`postgres` (pgvector) + `backend` (migrations au démarrage) + `frontend`
-(nginx : statique + proxy `/api` et `/media`). Seul le front est publié
-(`FRONT_PORT`), derrière un reverse proxy interne — voir
-`deploy/traefik-cookbook.example.yml`. L'app est strictement interne
-(LAN + VPN) : pas d'auth applicative en V1.
+Deux fichiers Compose : `docker-compose.yml` (dév, ci-dessus) et
+**`docker-compose.prod.yml`** (prod) — `postgres` (pgvector) + `backend`
+(migrations au démarrage) + `frontend` (nginx : statique + proxy `/api` et
+`/media`). Seul le front est publié (`FRONT_PORT`), à placer derrière un reverse
+proxy (exemple dans `deploy/`). Usage interne, sans auth applicative en V1.
 
 ## Statut
 
