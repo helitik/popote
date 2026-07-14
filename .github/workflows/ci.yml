@@ -34,7 +34,7 @@ jobs:
 
   # Évals sécurité grossesse contre le vrai LLM. Ne tourne que si la variable de
   # dépôt RUN_LLM_EVALS vaut « 1 » ET que les secrets LiteLLM sont configurés
-  # (le LiteLLM du homelab n'est pas joignable depuis les runners par défaut —
+  # (le LiteLLM privé n'est pas joignable depuis les runners par défaut —
   # en local : RUN_LLM_EVALS=1 uv run --env-file ../.env pytest -m llm_eval -v).
   # Les tests sécurité DÉTERMINISTES (régression du prompt, fusion Adapter)
   # tournent, eux, dans le job backend à chaque push.

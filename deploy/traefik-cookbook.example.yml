@@ -1,14 +1,14 @@
-# Vhost Traefik (file provider) pour Popote — à copier sur le LXC Traefik
+# Vhost Traefik (file provider) pour Popote — à copier côté reverse proxy
 # dans /etc/traefik/conf.d/cookbook.yml en remplaçant les placeholders :
 #   <DOMAIN>          domaine interne de l'app (ex. cookbook.exemple.interne)
-#   <DOCKER_HOST_IP>  IP du LXC Docker qui publie le front
+#   <DOCKER_HOST_IP>  IP de l'hôte Docker qui publie le front
 #   <FRONT_PORT>      port publié par la stack (FRONT_PORT du .env, ex. 8087)
 #
-# Le middleware `internalOnly` (allowlist LAN + WireGuard) est la SEULE barrière
-# d'accès — pas d'auth applicative en V1 (docs/15 §9). Ne pas l'omettre :
-# l'app porte des données de santé.
+# Le middleware `internalOnly` (allowlist réseau interne) est la SEULE barrière
+# d'accès — pas d'auth applicative en V1. Ne pas l'omettre : l'app porte des
+# données de santé.
 #
-# Ne pas oublier l'override DNS local : <DOMAIN> → IP du Traefik.
+# Ne pas oublier l'override DNS local : <DOMAIN> → IP du reverse proxy.
 
 http:
   routers:

@@ -4,10 +4,13 @@ key
 .env
 *.env
 
-# Conception & matériaux du foyer (docs perso, données santé, infra homelab)
+# Conception & matériaux du foyer (docs perso, données santé, infra privée)
 /docs/
 /mockup/
 /seed/
+
+# Consignes locales / infra (déploiement, IPs) — jamais sur le dépôt public
+CLAUDE.md
 
 # Outils locaux
 .gstack/
