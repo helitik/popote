@@ -22,8 +22,27 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,ico,png,svg,webmanifest}'],
         runtimeCaching: [
           {
-            // Recettes (liste, fiches, recherche) : réponse cache immédiate,
-            // rafraîchie en arrière-plan → consultables hors-ligne après visite.
+            // Recette INDIVIDUELLE et sa résolution d'adaptation (« qui mange »)
+            // : état mutable, calculé sur les adaptations COURANTES. Jamais servi
+            // périmé — sinon, juste après une (re)génération, l'écran Cuisiner
+            // affiche « adaptations pas encore générées » alors qu'elles existent
+            // (un refresh « corrigeait » en attendant la revalidation de fond).
+            // Réseau d'abord, repli cache → la fiche vue reste ouvrable hors-ligne.
+            // Placé AVANT la règle liste : dans Workbox, la 1re route qui matche gagne.
+            urlPattern: ({ url, sameOrigin }) =>
+              sameOrigin && /^\/api\/recipes\/\d+/.test(url.pathname),
+            method: 'GET',
+            handler: 'NetworkFirst',
+            options: {
+              cacheName: 'api-recipe',
+              networkTimeoutSeconds: 5,
+              expiration: { maxEntries: 200, maxAgeSeconds: 30 * 24 * 60 * 60 },
+              cacheableResponse: { statuses: [200] },
+            },
+          },
+          {
+            // Liste / recherche de recettes : réponse cache immédiate, rafraîchie
+            // en arrière-plan → bibliothèque parcourable hors-ligne après visite.
             urlPattern: ({ url, sameOrigin }) => sameOrigin && url.pathname.startsWith('/api/recipes'),
             method: 'GET',
             handler: 'StaleWhileRevalidate',
