@@ -193,7 +193,8 @@ export function CookScreen({ resolution, loading, onServings, onBack, onExit }: 
         id="cuisineGrid"
         style={{ gridTemplateColumns: '.82fr 1.18fr', gap: 24 }}
       >
-        <div className="card" style={{ padding: 18, alignSelf: 'start' }}>
+        <div className="stack" style={{ gap: 18, alignSelf: 'start' }}>
+        <div className="card" style={{ padding: 18 }}>
           <div className="row between" style={{ marginBottom: 12, gap: 8 }}>
             <h3 style={{ fontSize: 15 }}>
               🧺 Ingrédients
@@ -237,6 +238,24 @@ export function CookScreen({ resolution, loading, onServings, onBack, onExit }: 
               Aucun ingrédient renseigné.
             </p>
           )}
+        </div>
+
+        {resolution.tips.length > 0 && (
+          <div className="card" style={{ padding: 18 }}>
+            <h3 style={{ fontSize: 15, marginBottom: 6 }}>💡 Astuces du foyer</h3>
+            <p className="faint" style={{ fontSize: 12.5, marginBottom: 12 }}>
+              Ce que le foyer a retenu en cuisinant ce plat.
+            </p>
+            <div className="stack" style={{ gap: 8 }}>
+              {resolution.tips.map((t, i) => (
+                <div className="tip" key={i}>
+                  <span className="ti">💡</span>
+                  <span className="tx">{t}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
         </div>
 
         <div className="card" style={{ padding: 18 }}>

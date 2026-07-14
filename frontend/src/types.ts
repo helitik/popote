@@ -225,6 +225,7 @@ export interface AdaptResolution {
   steps: AdaptStep[];
   warnings: string[];
   missing_members: number[];
+  tips: string[];
 }
 
 /** Réponse de POST /recipes (création par brief, LLM) — fiche `proposed`. */

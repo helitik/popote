@@ -76,6 +76,7 @@ class AdaptResolution(BaseModel):
     steps: list[ResolvedStep]
     warnings: list[str]
     missing_members: list[int]  # présents sans adaptation stockée (pipeline pas passé)
+    tips: list[str]  # astuces du foyer — affichées telles quelles en mode cuisine
 
 
 def _merge_substitutions(
@@ -278,4 +279,5 @@ def resolve_adaptation(
         steps=steps,
         warnings=warnings,
         missing_members=missing,
+        tips=[t.content for t in recipe.tips],
     )
