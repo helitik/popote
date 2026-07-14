@@ -160,7 +160,11 @@ export function RecipeScreen({ recipeId, members, onBack, onAdapt }: Props) {
     setApproving(true);
     api
       .approveRecipe(recipe.id)
-      .then(() => {
+      .then((card) => {
+        // Bandeau « proposition à relire » retiré aussitôt l'approbation réussie :
+        // on ne dépend pas du refetch qui suit (badges + notation), qu'un service
+        // worker pourrait servir périmé en prod (statut resté « proposed »).
+        setRecipe((cur) => (cur ? { ...cur, status: card.status } : cur));
         refresh();
         watchGeneration();
       })
@@ -318,7 +322,7 @@ export function RecipeScreen({ recipeId, members, onBack, onAdapt }: Props) {
           <div className="card" style={{ overflow: 'hidden' }}>
             <div
               className="rphoto"
-              style={{ height: 210, fontSize: 64, background: thumb.bg }}
+              style={{ height: 270, fontSize: 64, background: thumb.bg }}
             >
               {headerUrl ? <img src={headerUrl} alt="" /> : <span>{thumb.e}</span>}
               <label className="cam" style={{ cursor: 'pointer' }}>
@@ -614,7 +618,12 @@ export function RecipeScreen({ recipeId, members, onBack, onAdapt }: Props) {
         <RejectModal
           recipeId={recipe.id}
           onClose={() => setRejectOpen(false)}
-          onRejected={refresh}
+          onRejected={() => {
+            // Idem approbation : on bascule le bandeau tout de suite, le refetch
+            // ne fait que récupérer le motif de refus.
+            setRecipe((cur) => (cur ? { ...cur, status: 'rejected' } : cur));
+            refresh();
+          }}
         />
       )}
     </section>
