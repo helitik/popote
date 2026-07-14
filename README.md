@@ -134,10 +134,3 @@ Deux fichiers Compose : `docker-compose.yml` (dév, ci-dessus) et
 (migrations au démarrage) + `frontend` (nginx : statique + proxy `/api` et
 `/media`). Seul le front est publié (`FRONT_PORT`), à placer derrière un reverse
 proxy (exemple dans `deploy/`). Usage interne, sans auth applicative en V1.
-
-## Statut
-
-🚧 En développement — session 2 « Intelligence » : création par brief,
-notation, adaptations par profil, Adapter sans LLM, mode cuisine, évals
-sécurité. Ce dépôt contient le code de l'application ; les documents de
-conception et les données du foyer restent privés.
