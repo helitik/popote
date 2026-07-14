@@ -143,6 +143,19 @@ export function LibraryScreen({ active, members, equipment, onOpenRecipe }: Prop
     };
   }, [dishType, equipmentId, debouncedQuery, page, reloadTick]);
 
+  // L'écran reste monté en permanence (masqué via `active`) : au retour dessus
+  // (ex. après avoir ajouté une photo à une fiche), on recharge la 1re page pour
+  // ne pas garder des cartes périmées. Uniquement sur la bascule inactif→actif,
+  // pas au montage ni sur les allers-retours de props.
+  const wasActive = useRef(active);
+  useEffect(() => {
+    if (active && !wasActive.current) {
+      setPage(1);
+      setReloadTick((t) => t + 1);
+    }
+    wasActive.current = active;
+  }, [active]);
+
   const activeEquipment = useMemo(() => equipment.filter((e) => e.active), [equipment]);
 
   // Si l'appareil filtré est désactivé/supprimé côté Profils, on relâche le filtre.

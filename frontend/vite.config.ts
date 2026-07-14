@@ -41,13 +41,17 @@ export default defineConfig({
             },
           },
           {
-            // Liste / recherche de recettes : réponse cache immédiate, rafraîchie
-            // en arrière-plan → bibliothèque parcourable hors-ligne après visite.
+            // Liste / recherche de recettes : réseau d'abord, repli cache. Le
+            // champ `photo_url` (vignette) change après un ajout de photo ; en
+            // StaleWhileRevalidate la liste servait la version périmée (vignette
+            // manquante) jusqu'à une 2e visite — un F5 « corrigeait ». Repli
+            // cache rapide → bibliothèque toujours parcourable hors-ligne.
             urlPattern: ({ url, sameOrigin }) => sameOrigin && url.pathname.startsWith('/api/recipes'),
             method: 'GET',
-            handler: 'StaleWhileRevalidate',
+            handler: 'NetworkFirst',
             options: {
               cacheName: 'api-recipes',
+              networkTimeoutSeconds: 3,
               expiration: { maxEntries: 200, maxAgeSeconds: 30 * 24 * 60 * 60 },
               cacheableResponse: { statuses: [200] },
             },
