@@ -50,7 +50,7 @@ Le plus simple — toute la stack en dév (hot-reload back & front, ports expos�
 
 ```bash
 # .env : renseigner les accès LiteLLM (le reste a des défauts dans le compose)
-docker compose up -d --build
+docker compose -f docker-compose.dev.yml up -d --build
 # Front → http://localhost:5173 (Vite + HMR) · API → http://localhost:8000/api/docs
 # PG    → localhost:5433 (accès direct : psql, tests)
 ```
@@ -129,8 +129,8 @@ scan concerné (`origin=paper`, statut `approved`).
 
 ## Déploiement
 
-Deux fichiers Compose : `docker-compose.yml` (dév, ci-dessus) et
-**`docker-compose.prod.yml`** (prod) — `postgres` (pgvector) + `backend`
-(migrations au démarrage) + `frontend` (nginx : statique + proxy `/api` et
-`/media`). Seul le front est publié (`FRONT_PORT`), à placer derrière un reverse
-proxy (exemple dans `deploy/`). Usage interne, sans auth applicative en V1.
+Deux fichiers Compose : **`docker-compose.yml`** (prod, fichier par défaut) —
+`postgres` (pgvector) + `backend` (migrations au démarrage) + `frontend` (nginx :
+statique + proxy `/api` et `/media`) — et `docker-compose.dev.yml` (dév, ci-dessus).
+Seul le front est publié (`FRONT_PORT`), à placer derrière un reverse proxy
+(exemple dans `deploy/`). Usage interne, sans auth applicative en V1.

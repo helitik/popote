@@ -1,4 +1,6 @@
-# Stack Popote — prod (Docker Compose, images buildées sur l'hôte, sans registry).
+# Stack Popote — prod / config par défaut (images buildées sur l'hôte, sans registry).
+# C'est ce fichier que lit le déploiement (fichier compose par défaut).
+# Dév local (hot-reload) : docker compose -f docker-compose.dev.yml up -d --build.
 # Secrets : variables d'environnement de la stack, jamais versionnées.
 
 services:

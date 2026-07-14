@@ -1,7 +1,7 @@
 # Stack Popote — DÉV local : hot-reload, ports exposés, mot de passe par défaut.
-# Prod : voir docker-compose.prod.yml.
+# Prod (config par défaut) : voir docker-compose.yml.
 #
-#   docker compose up -d --build
+#   docker compose -f docker-compose.dev.yml up -d --build
 #   Front  → http://localhost:5173   (Vite + HMR, proxy /api → backend)
 #   API    → http://localhost:8000/api/docs
 #   PG     → localhost:5433          (accès direct : psql, tests)
