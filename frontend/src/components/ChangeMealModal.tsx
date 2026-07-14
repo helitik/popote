@@ -156,20 +156,22 @@ export function ChangeMealModal({ meal, dayLabel, onClose, onChanged }: Props) {
           : 'Choisis-en un — le déjeuner du lendemain se recale (si le nouveau plat ne laisse pas de restes, une ligne « Tup à choisir » apparaît demain midi).'}
       </p>
 
-      {suggestions == null && (
+      {/* Présélections masquées dès qu'on déplie la bibliothèque : on ne garde
+          qu'une seule liste de plats à l'écran à la fois. */}
+      {!browseOpen && suggestions == null && (
         <div className="gen-state">
           <div className="spinner" />
           <div className="faint">Popote présélectionne des plats…</div>
         </div>
       )}
-      {suggestions != null && suggestions.length === 0 && (
+      {!browseOpen && suggestions != null && suggestions.length === 0 && (
         <p className="faint" style={{ fontSize: 13 }}>
           {suggestionsError
             ? 'Impossible de charger les présélections — la bibliothèque reste disponible ci-dessous.'
             : 'Pas de présélection disponible — pioche directement dans la bibliothèque.'}
         </p>
       )}
-      {suggestions != null && suggestions.length > 0 && (
+      {!browseOpen && suggestions != null && suggestions.length > 0 && (
         <div className="grid" style={{ gap: 11 }}>
           {suggestions.map((r) => (
             <AltRow key={r.id} item={r} busy={busy} onChoose={() => choose(r.id)} />
