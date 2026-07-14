@@ -396,6 +396,7 @@ class BriefCreateOut(BaseModel):
     ingredient_count: int
     uncertain_fields: list[str]
     photo_analyzed: bool
+    pipeline_job_id: int | None = None  # notation + adaptations lancées à la création
 
 
 @router.post("/recipes", response_model=BriefCreateOut, status_code=201)
@@ -410,8 +411,8 @@ def create_recipe_by_brief(
 
     Le nom est optionnel : absent, le LLM titre la fiche d'après le brief.
     Les photos sont un input LLM transitoire, jamais stockées (docs/02 F1).
-    Aucun pipeline ici : notation et adaptations partent à l'approbation —
-    un brief abandonné ne coûte aucun appel LLM supplémentaire.
+    Notation + adaptations démarrent DÈS la création (job de fond) : la fiche est
+    prête (ou en cours, indicateur côté détail) sans attendre l'approbation.
     """
     name = (name or "").strip()
     brief = (brief or "").strip()
@@ -456,6 +457,8 @@ def create_recipe_by_brief(
         raise HTTPException(502, f"La rédaction de la fiche a échoué : {e}") from e
 
     recipe = create_recipe_from_extraction(db, extraction, origin=RecipeOrigin.brief)
+    db.commit()  # le pipeline tourne dans une autre session : la fiche doit être visible
+    job = enqueue_recipe_pipeline(recipe.id, recipe.title)
     return BriefCreateOut(
         id=recipe.id,
         title=recipe.title,
@@ -463,6 +466,7 @@ def create_recipe_by_brief(
         ingredient_count=len(recipe.ingredients),
         uncertain_fields=extraction.uncertain_fields,
         photo_analyzed=bool(photos),
+        pipeline_job_id=job.id,
     )
 
 
@@ -532,8 +536,10 @@ class ApproveIn(BaseModel):
 def approve_recipe(
     recipe_id: int, payload: ApproveIn | None = None, db: Session = Depends(get_db)
 ):
-    """`proposed` → `approved` : la recette entre en bibliothèque et le pipeline
-    notation + adaptations démarre (les badges apparaissent quand il a tourné)."""
+    """`proposed` → `approved` : la recette entre en bibliothèque. Le pipeline
+    notation + adaptations part ici pour toutes les origines SAUF `brief`, qui
+    l'a déjà lancé à la création — évite une double génération (déterministe,
+    sans course avec le job de création)."""
     recipe = _load_recipe(db, recipe_id)
     if recipe.status != RecipeStatus.proposed:
         raise HTTPException(409, f"Recette déjà tranchée (statut {recipe.status.value})")
@@ -541,7 +547,8 @@ def approve_recipe(
     recipe.approved_at = dt.datetime.now(dt.UTC)
     recipe.approved_by = ((payload.approved_by if payload else None) or "").strip() or "foyer"
     db.commit()  # le job tourne dans une autre session : le statut doit être visible
-    enqueue_recipe_pipeline(recipe.id, recipe.title)
+    if recipe.origin != RecipeOrigin.brief:
+        enqueue_recipe_pipeline(recipe.id, recipe.title)
     return _card(recipe, _equilibre_map(db, [recipe.id]).get(recipe.id))
 
 

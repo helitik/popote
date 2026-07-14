@@ -7,7 +7,9 @@ import json
 import pytest
 from sqlalchemy import select
 
-from app.db.models import Recipe
+from app.db.models import Recipe, RecipeOrigin
+from app.schemas.extraction import RecipeExtraction
+from app.services.recipe_write import create_recipe_from_extraction
 
 EXTRACTION = {
     "title": "Dahl de lentilles corail au lait de coco",
@@ -97,7 +99,8 @@ def test_create_by_brief_text(client, db, httpx_mock, no_pipeline, cleanup_recip
     assert body["ingredient_count"] == 2
     assert body["uncertain_fields"] == ["cook_time_min"]
     assert body["photo_analyzed"] is False
-    assert no_pipeline == []  # aucun pipeline à la création : il part à l'approbation
+    assert no_pipeline == [body["id"]]  # notation + adaptations partent DÈS la création
+    assert body["pipeline_job_id"] is not None
 
     # L'appel est parti sur l'alias TEXTE, voie tool_choice auto.
     request = httpx_mock.get_requests()[0]
@@ -122,19 +125,20 @@ def test_create_by_brief_text(client, db, httpx_mock, no_pipeline, cleanup_recip
     assert library["total"] == 0
 
 
-def test_approve_enters_library_and_runs_pipeline(
+def test_approve_brief_enters_library_without_re_generating(
     client, db, httpx_mock, no_pipeline, cleanup_recipes
 ):
-    """brief → proposed → approve : pipeline déclenché, approved_at/by renseignés."""
+    """brief → proposed → approve : la fiche entre en bibliothèque, mais le pipeline
+    NE repart PAS (il a déjà tourné à la création) ; approved_at/by renseignés."""
     httpx_mock.add_response(json=_completion(tool_args=EXTRACTION))
     recipe_id = client.post("/api/recipes", data={"brief": "Un dahl végé."}).json()["id"]
-    assert no_pipeline == []
+    assert no_pipeline == [recipe_id]  # lancé à la création
 
     resp = client.post(f"/api/recipes/{recipe_id}/approve")
 
     assert resp.status_code == 200, resp.text
     assert resp.json()["status"] == "approved"
-    assert no_pipeline == [recipe_id]  # notation + adaptations partent maintenant
+    assert no_pipeline == [recipe_id]  # inchangé : pas de double génération sur un brief
 
     detail = client.get(f"/api/recipes/{recipe_id}").json()
     assert detail["approved_at"] is not None
@@ -151,7 +155,8 @@ def test_approve_enters_library_and_runs_pipeline(
 def test_reject_stores_reason_without_any_llm_call(
     client, db, httpx_mock, no_pipeline, cleanup_recipes
 ):
-    """brief → reject : motif stocké, pas de pipeline ni d'appel LLM supplémentaire."""
+    """brief → reject : motif stocké ; le refus lui-même n'ajoute aucun appel LLM
+    (le pipeline de création reste capturé, mais reject n'en déclenche pas de nouveau)."""
     httpx_mock.add_response(json=_completion(tool_args=EXTRACTION))
     recipe_id = client.post("/api/recipes", data={"brief": "Un dahl végé."}).json()["id"]
 
@@ -161,14 +166,33 @@ def test_reject_stores_reason_without_any_llm_call(
 
     assert resp.status_code == 200, resp.text
     assert resp.json()["status"] == "rejected"
-    assert no_pipeline == []
-    assert len(httpx_mock.get_requests()) == 1  # seul l'appel d'extraction est parti
+    assert no_pipeline == [recipe_id]  # celui de la création ; reject n'en ajoute pas
+    assert len(httpx_mock.get_requests()) == 1  # extraction seule : le pipeline est stubbé
 
     detail = client.get(f"/api/recipes/{recipe_id}").json()
     assert detail["rejection_reason"] == "Trop proche du dahl existant"
     assert client.get("/api/ideas").json() == []
     library = client.get("/api/recipes", params={"q": EXTRACTION["title"]}).json()
     assert library["total"] == 0  # les refusées ne rentrent pas en bibliothèque
+
+
+def test_approve_cron_candidate_runs_pipeline(client, db, no_pipeline):
+    """Candidate du cron (origin `ai_suggested`) : rien à la création, le pipeline
+    part À L'APPROBATION — contrairement à un brief (garde sur l'origine)."""
+    recipe = create_recipe_from_extraction(
+        db, RecipeExtraction(**EXTRACTION), origin=RecipeOrigin.ai_suggested
+    )
+    db.commit()
+    recipe_id = recipe.id
+    assert no_pipeline == []  # aucune génération à la création pour une candidate
+
+    try:
+        resp = client.post(f"/api/recipes/{recipe_id}/approve")
+        assert resp.status_code == 200, resp.text
+        assert no_pipeline == [recipe_id]  # notation + adaptations partent à l'approbation
+    finally:
+        db.delete(db.get(Recipe, recipe_id))  # pas nettoyée par cleanup_recipes (origin ≠ brief)
+        db.commit()
 
 
 def test_create_by_brief_with_photo_uses_vision_alias(

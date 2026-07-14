@@ -26,6 +26,7 @@ class Job:
     id: int
     kind: str
     label: str
+    recipe_id: int | None = None  # recette ciblée (pipeline) → suivi côté fiche
     status: str = "queued"  # queued | running | done | failed
     total: int = 0
     done: int = 0
@@ -51,11 +52,18 @@ class JobRunner:
         self._counter = 0
         self._worker: threading.Thread | None = None
 
-    def submit(self, kind: str, label: str, fn: Callable[[Job], None]) -> Job:
+    def submit(
+        self,
+        kind: str,
+        label: str,
+        fn: Callable[[Job], None],
+        *,
+        recipe_id: int | None = None,
+    ) -> Job:
         """Enfile `fn(job)` ; le job rend compte via job.advance() / job.errors."""
         with self._lock:
             self._counter += 1
-            job = Job(id=self._counter, kind=kind, label=label)
+            job = Job(id=self._counter, kind=kind, label=label, recipe_id=recipe_id)
             self._jobs[job.id] = job
             for old_id in sorted(self._jobs)[: max(0, len(self._jobs) - MAX_KEPT_JOBS)]:
                 if self._jobs[old_id].status in ("done", "failed"):

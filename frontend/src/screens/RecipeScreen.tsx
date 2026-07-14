@@ -50,6 +50,11 @@ export function RecipeScreen({ recipeId, members, onBack, onAdapt }: Props) {
   const [manualOpen, setManualOpen] = useState(false);
   const [rejectOpen, setRejectOpen] = useState(false);
   const [approving, setApproving] = useState(false);
+  // Pipeline (notation + adaptations) en cours pour cette recette ? `genWatch`
+  // relance le suivi après une action qui enfile un pipeline (approbation, édition).
+  const [generating, setGenerating] = useState(false);
+  const [genWatch, setGenWatch] = useState(0);
+  const wasGenerating = useRef(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -68,6 +73,48 @@ export function RecipeScreen({ recipeId, members, onBack, onAdapt }: Props) {
       cancelled = true;
     };
   }, [recipeId]);
+
+  // Sonde la file de jobs : tant qu'un pipeline tourne pour cette recette, on
+  // affiche l'indicateur ; dès qu'il s'achève, on retire la fiche fraîche
+  // (badges par profil + notation santé). Poll léger, arrêté quand rien ne tourne.
+  useEffect(() => {
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    wasGenerating.current = false;
+    const tick = async () => {
+      let jobs;
+      try {
+        jobs = await api.listJobs();
+      } catch {
+        // Blip réseau : on ne fige pas l'indicateur — tant qu'on suivait un
+        // pipeline, on retente au lieu de tuer la boucle (sinon un F5 s'imposerait).
+        if (!cancelled && wasGenerating.current) timer = setTimeout(() => void tick(), 2500);
+        return;
+      }
+      if (cancelled) return;
+      const active = jobs.some(
+        (j) => j.recipe_id === recipeId && (j.status === 'queued' || j.status === 'running'),
+      );
+      if (wasGenerating.current && !active) {
+        api
+          .getRecipe(recipeId)
+          .then((r) => {
+            if (!cancelled) setRecipe(r);
+          })
+          .catch(() => {});
+      }
+      wasGenerating.current = active;
+      setGenerating(active);
+      if (active) timer = setTimeout(() => void tick(), 2500);
+    };
+    void tick();
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
+  }, [recipeId, genWatch]);
+
+  const watchGeneration = () => setGenWatch((n) => n + 1);
 
   const back = (
     <div className="row" style={{ marginBottom: 14 }}>
@@ -113,7 +160,10 @@ export function RecipeScreen({ recipeId, members, onBack, onAdapt }: Props) {
     setApproving(true);
     api
       .approveRecipe(recipe.id)
-      .then(refresh)
+      .then(() => {
+        refresh();
+        watchGeneration();
+      })
       .catch(() => {})
       .finally(() => setApproving(false));
   };
@@ -233,8 +283,7 @@ export function RecipeScreen({ recipeId, members, onBack, onAdapt }: Props) {
         <div className="prop-review">
           <div className="pr-info">
             <span className="pr-text">
-              ✨ <b>Proposition à relire.</b> Approuve-la pour l'ajouter à la bibliothèque — la
-              notation santé et les jugements par profil partent à ce moment-là.
+              ✨ <b>Proposition à relire.</b> Approuve-la pour l'ajouter à la bibliothèque.
             </span>
           </div>
           <div className="pr-actions">
@@ -396,6 +445,17 @@ export function RecipeScreen({ recipeId, members, onBack, onAdapt }: Props) {
         </div>
 
         <div className="stack" style={{ gap: 18 }}>
+          {generating && (
+            <div className="card gen-state" style={{ padding: '14px 16px' }} aria-live="polite">
+              <div className="spinner" />
+              <div>
+                <div style={{ fontWeight: 650 }}>✨ Génération en cours…</div>
+                <div className="faint" style={{ fontSize: 12.5, marginTop: 2 }}>
+                  Notation santé et variations par profil
+                </div>
+              </div>
+            </div>
+          )}
           <div className="card" style={{ padding: 18 }}>
             <h3 style={{ fontSize: 15, marginBottom: 12 }}>Pour qui ça marche ?</h3>
             <div className="stack" style={{ gap: 10 }}>
@@ -475,7 +535,7 @@ export function RecipeScreen({ recipeId, members, onBack, onAdapt }: Props) {
               </div>
             ) : (
               <p className="faint" style={{ fontSize: 12.5 }}>
-                Notation à venir.
+                {generating ? 'Notation en cours…' : 'Notation à venir.'}
               </p>
             )}
           </div>
@@ -534,14 +594,20 @@ export function RecipeScreen({ recipeId, members, onBack, onAdapt }: Props) {
         <EditRecipeModal
           recipeId={recipe.id}
           onClose={() => setEditOpen(false)}
-          onUpdated={refresh}
+          onUpdated={() => {
+            refresh();
+            watchGeneration();
+          }}
         />
       )}
       {manualOpen && (
         <ManualEditModal
           recipe={recipe}
           onClose={() => setManualOpen(false)}
-          onUpdated={refresh}
+          onUpdated={() => {
+            refresh();
+            watchGeneration();
+          }}
         />
       )}
       {rejectOpen && (

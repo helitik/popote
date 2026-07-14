@@ -235,6 +235,7 @@ export interface BriefCreateResult {
   ingredient_count: number;
   uncertain_fields: string[];
   photo_analyzed: boolean;
+  pipeline_job_id: number | null;
 }
 
 /** Réponse de POST /recipes/{id}/edit (fiche régénérée par prompt).
@@ -314,6 +315,7 @@ export interface Job {
   id: number;
   kind: string;
   label: string;
+  recipe_id: number | null;
   status: JobStatus;
   done: number;
   total: number;

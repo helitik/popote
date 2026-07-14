@@ -97,9 +97,8 @@ export function AddRecipeModal({ onClose, onCreated, onOpenRecipe }: Props) {
           <p className="hint">
             Donne un <b>brief</b> libre (idée, ingrédients clés, envie, contraintes) — et, si tu
             veux, une <b>photo d'appui</b> (page d'un livre de cuisine…). Popote rédige la{' '}
-            <b>fiche structurée</b> — titre, ingrédients normalisés, étapes — que tu{' '}
-            <b>approuves ensuite</b> (la notation santé et les jugements par profil partent à
-            l'approbation).
+            <b>fiche structurée</b> — titre, ingrédients normalisés, étapes — puis lance aussitôt
+            la <b>notation santé</b> et les <b>variations par profil</b>, à relire.
           </p>
           <div className="field">
             <label htmlFor="addBrief">Brief</label>

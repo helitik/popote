@@ -274,7 +274,9 @@ def enqueue_recipe_pipeline(recipe_id: int, title: str) -> Job:
         job.errors.extend(report.errors)
         job.advance(done=1, total=1)
 
-    return runner.submit("recipe_pipeline", f"Pipeline recette · {title}", fn)
+    return runner.submit(
+        "recipe_pipeline", f"Pipeline recette · {title}", fn, recipe_id=recipe_id
+    )
 
 
 def enqueue_library_regen(reason: str) -> Job:

@@ -60,6 +60,7 @@ class JobOut(BaseModel):
     id: int
     kind: str
     label: str
+    recipe_id: int | None
     status: str
     done: int
     total: int
