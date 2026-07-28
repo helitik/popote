@@ -356,6 +356,19 @@ textarea.addbrief { min-height: 108px; resize: vertical; line-height: 1.5; }
 .modal-body { padding: 16px 20px 20px; display: grid; gap: 11px; }
 .modal-body .hint { color: var(--ink-soft); font-size: 13px; margin-bottom: 2px; }
 
+/* Listes de choix des popins (plats de la bibliothèque, jours à échanger) :
+   plafonnées pour que la popin reste une carte sur desktop. */
+.pick-list { display: grid; gap: 9px; max-height: 340px; overflow: auto; overscroll-behavior: contain; }
+
+/* Popins à listes longues sur mobile : plein écran, la popin devient la zone de
+   défilement. Les listes perdent leur plafond, sinon la hauteur gagnée resterait
+   vide sous un bloc qui défile tout seul. */
+@media (max-width: 640px) {
+  .overlay.as-sheet { padding: 0; }
+  .modal.as-sheet { height: 100%; max-height: none; border-radius: 0; }
+  .modal.as-sheet .pick-list { max-height: none; overflow: visible; }
+}
+
 /* chips d'aide cliquables (s'ajoutent au brief / prompt) */
 .reasons { display: flex; gap: 6px; flex-wrap: wrap; }
 .reason-chip { cursor: pointer; border: 1px solid var(--line); background: var(--surface-2); color: var(--ink-soft); border-radius: 999px; font-size: 12px; padding: 4px 10px; font-weight: 550; }
@@ -604,6 +617,9 @@ textarea.addbrief { min-height: 108px; resize: vertical; line-height: 1.5; }
 .alt .t { font-weight: 600; font-size: 14.5px; }
 .alt .meta { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 5px; }
 @media (max-width: 560px) { .alt { grid-template-columns: 46px 1fr; } .alt .btn { grid-column: 1 / -1; justify-content: center; } }
+
+/* plat rappelé sous le jour, dans la liste d'échange de la popin « Modifier » */
+.swap-dish { font-size: 13px; color: var(--ink-soft); margin-top: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* choix unique de la popin « Libérer » — la chip retenue passe en aplat brand */
 .reasons .reason-chip[aria-pressed="true"] { background: var(--brand-fill); color: #fff; border-color: var(--brand-fill); }

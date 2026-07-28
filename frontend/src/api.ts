@@ -19,7 +19,6 @@ import type {
   MemberInput,
   Nomenclatures,
   Photo,
-  PlanRecipe,
   RecipeCard,
   RecipeDetail,
   RecipeEditResult,
@@ -224,14 +223,17 @@ export const generatePlan = (payload: {
   force?: boolean;
 }) => request<GeneratePlanResult>('/plans/generate', json('POST', payload));
 
-/** Les ≤ 4 plats présélectionnés du picker « ✏️ Modifier » (sélection code). */
-export const getMealSuggestions = (mealId: number) =>
-  request<PlanRecipe[]>(`/plans/meals/${mealId}/suggestions`);
-
 /** Change le plat d'un repas — le tup J+1 est recalé côté serveur.
     409 si jour passé, 422 si recette invalide. */
 export const changeMeal = (mealId: number, recipeId: number) =>
   request<MealOut>(`/plans/meals/${mealId}`, json('PATCH', { recipe_id: recipeId }));
+
+/** ⇄ Échange les menus de deux jours de la semaine — jours passés compris, à la
+    différence de changeMeal. Les tups des deux jours sont recalés côté serveur,
+    d'où le renvoi de la semaine entière. 422 si les repas ne sont pas deux dîners
+    d'une même semaine. */
+export const swapMeals = (mealId: number, withMealId: number) =>
+  request<WeekPlanOut>(`/plans/meals/${mealId}/swap`, json('POST', { with_meal_id: withMealId }));
 
 /** Libère un soir (ou marque un repas passé « non réalisé ») — réversible. */
 export const freeMeal = (mealId: number, payload: { reason?: FreedReason; comment?: string }) =>

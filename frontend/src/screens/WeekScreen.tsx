@@ -113,6 +113,7 @@ function MealRow({
   meal,
   isPast,
   showKicker,
+  canSwap,
   tup,
   onOpenRecipe,
   onEdit,
@@ -123,6 +124,8 @@ function MealRow({
   meal: MealOut;
   isPast: boolean;
   showKicker: boolean;
+  /** La semaine a ≥ 2 dîners : un jour passé peut encore être échangé. */
+  canSwap: boolean;
   /** Pour un dîner : le tup dédié du lendemain qu'il génère (s'il existe). */
   tup: MealOut | null;
   onOpenRecipe: (id: number) => void;
@@ -286,6 +289,15 @@ function MealRow({
               >
                 🗑
               </button>
+              {!isMidi && canSwap && (
+                <button
+                  className="mini-btn"
+                  title="Échanger ce menu avec celui d'un autre jour"
+                  onClick={() => onEdit(meal)}
+                >
+                  ⇄
+                </button>
+              )}
             </div>
           ) : (
             <div className="row" style={{ gap: 6 }}>
@@ -384,6 +396,10 @@ export function WeekScreen({ active, onOpenRecipe }: Props) {
     : formatRange(start, addDaysISO(start, 6));
   const isPastWeek = start < currentMonday;
   const isFutureWeek = start > currentMonday;
+  // Un échange de jours suppose au moins deux dîners à permuter. Sur un jour
+  // passé c'est le seul geste possible (le plat, lui, ne change plus) : la
+  // rangée d'actions gagne un ⇄ qui ouvre la popin « Modifier ».
+  const canSwapDays = (shown?.meals.filter((m) => m.meal_type === 'dinner').length ?? 0) > 1;
 
   // ── Mises à jour locales (optimistic UI léger, réponse serveur) ─────────────
 
@@ -521,6 +537,7 @@ export function WeekScreen({ active, onOpenRecipe }: Props) {
                     meal={meal}
                     isPast={isPastDay}
                     showKicker={hasTwo || meal.meal_type === 'leftover_lunch'}
+                    canSwap={canSwapDays}
                     tup={
                       meal.meal_type === 'dinner'
                         ? (shown.meals.find(
@@ -542,12 +559,15 @@ export function WeekScreen({ active, onOpenRecipe }: Props) {
         </div>
       )}
 
-      {pickerMeal != null && (
+      {pickerMeal != null && shown != null && (
         <ChangeMealModal
           meal={pickerMeal}
           dayLabel={dayLabelOf(pickerMeal)}
+          plan={shown}
+          todayIso={todayIso}
           onClose={() => setPickerMeal(null)}
           onChanged={() => setReloadTick((t) => t + 1)}
+          onSwapped={setPlan}
         />
       )}
       {freeTarget != null && (

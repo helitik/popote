@@ -1,7 +1,8 @@
 """Planning de semaine (F5) : consultation par semaine (historique ← · courante ·
 semaine prévue →), génération en job de fond, retouches — modifier un repas
-(recale le déjeuner J+1), libérer / rétablir un soir. Le verdict 👍/👎 d'un repas
-passé s'écrit sur la recette via PATCH /api/recipes/{id} (verdict global, docs/10).
+(recale le déjeuner J+1), échanger les menus de deux jours, libérer / rétablir un
+soir. Le verdict 👍/👎 d'un repas passé s'écrit sur la recette via
+PATCH /api/recipes/{id} (verdict global, docs/10).
 """
 
 import datetime as dt
@@ -248,6 +249,36 @@ def _meal_response(db: Session, meal: PlannedMeal, plan: WeekPlan) -> MealOut:
     return _meal_out(meal, plan, recipes)
 
 
+def _sync_dedicated_lunch(db: Session, plan: WeekPlan, dinner: PlannedMeal) -> None:
+    """Recale la stratégie restes d'un dîner sur son plat : batch_friendly → cuisiné
+    en double, le midi J+1 mange les restes (aucune ligne à part) ; sinon il faut un
+    tup dédié à J+1 — ligne créée sans recette, que le front propose de choisir."""
+    recipe = db.get(Recipe, dinner.recipe_id) if dinner.recipe_id else None
+    batch = recipe is not None and recipe.batch_friendly
+    dinner.leftover_role = LeftoverRole.makes_leftovers if batch else None
+    lunch = db.scalar(
+        select(PlannedMeal).where(
+            PlannedMeal.plan_id == plan.id,
+            PlannedMeal.source_meal_id == dinner.id,
+            PlannedMeal.meal_type == MealType.leftover_lunch,
+        )
+    )
+    if batch:
+        if lunch is not None:
+            db.delete(lunch)  # le midi J+1 mange les restes, la ligne tup tombe
+    elif lunch is None and dinner.day != WeekDay.sunday:
+        db.add(
+            PlannedMeal(
+                plan_id=plan.id,
+                day=WeekDay(list(DAY_INDEX)[DAY_INDEX[dinner.day.value] + 1]),
+                meal_type=MealType.leftover_lunch,
+                leftover_role=LeftoverRole.dedicated_lunch,
+                recipe_id=None,  # tup à choisir — le front propose ✏️ Modifier
+                source_meal_id=dinner.id,
+            )
+        )
+
+
 @router.get("/plans/meals/{meal_id}/suggestions", response_model=list[PlanRecipe])
 def meal_suggestions(meal_id: int, db: Session = Depends(get_db)):
     """Les 4 plats présélectionnés du picker « ✏️ Modifier » — sélection CODE,
@@ -312,30 +343,52 @@ def change_meal(meal_id: int, payload: ChangeMealIn, db: Session = Depends(get_d
     meal.comment = None
 
     if meal.meal_type == MealType.dinner:
-        meal.leftover_role = LeftoverRole.makes_leftovers if recipe.batch_friendly else None
-        lunch = db.scalar(
-            select(PlannedMeal).where(
-                PlannedMeal.plan_id == plan.id,
-                PlannedMeal.source_meal_id == meal.id,
-                PlannedMeal.meal_type == MealType.leftover_lunch,
-            )
-        )
-        if recipe.batch_friendly:
-            if lunch is not None:
-                db.delete(lunch)  # le midi J+1 mange les restes, la ligne tup tombe
-        elif meal.day != WeekDay.sunday and lunch is None:
-            db.add(
-                PlannedMeal(
-                    plan_id=plan.id,
-                    day=WeekDay(list(DAY_INDEX)[DAY_INDEX[meal.day.value] + 1]),
-                    meal_type=MealType.leftover_lunch,
-                    leftover_role=LeftoverRole.dedicated_lunch,
-                    recipe_id=None,  # tup à choisir — le front propose ✏️ Modifier
-                    source_meal_id=meal.id,
-                )
-            )
+        _sync_dedicated_lunch(db, plan, meal)
     db.commit()
     return _meal_response(db, meal, plan)
+
+
+class SwapMealsIn(BaseModel):
+    with_meal_id: int
+
+
+@router.post("/plans/meals/{meal_id}/swap", response_model=WeekPlanOut)
+def swap_meals(meal_id: int, payload: SwapMealsIn, db: Session = Depends(get_db)):
+    """⇄ Échange les menus de deux jours de la même semaine : le plat, son état
+    « libéré » et l'argument du moteur suivent le jour d'arrivée, et les tups des
+    deux jours se recalent. Autorisé sur un jour passé — contrairement à ✏️
+    Modifier : la semaine doit pouvoir refléter ce qu'on a vraiment mangé.
+    Renvoie la semaine entière, l'échange touchant jusqu'à quatre lignes."""
+    meal, plan = _load_meal(db, meal_id)
+    other, other_plan = _load_meal(db, payload.with_meal_id)
+    if other.id == meal.id:
+        raise HTTPException(422, "Il faut deux jours différents")
+    if other_plan.id != plan.id:
+        raise HTTPException(422, "Les deux repas doivent appartenir à la même semaine")
+    if meal.meal_type != MealType.dinner or other.meal_type != MealType.dinner:
+        raise HTTPException(422, "Seuls les dîners s'échangent")
+
+    menu = ("recipe_id", "freed", "freed_reason", "comment")
+    snapshot = {field: getattr(meal, field) for field in menu}
+    for field in menu:
+        setattr(meal, field, getattr(other, field))
+        setattr(other, field, snapshot[field])
+
+    # L'argument du moteur est indexé par jour : il suit son plat. Réassignation
+    # (et non mutation) — la colonne JSONB n'est pas suivie en place.
+    constraints = plan.constraints or {}
+    whys = dict(constraints.get("dinners") or {})
+    if whys:
+        whys[meal.day.value], whys[other.day.value] = (
+            whys.get(other.day.value),
+            whys.get(meal.day.value),
+        )
+        plan.constraints = {**constraints, "dinners": whys}
+
+    for dinner in (meal, other):
+        _sync_dedicated_lunch(db, plan, dinner)
+    db.commit()
+    return _plan_out(db, plan)
 
 
 class FreeMealIn(BaseModel):

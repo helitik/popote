@@ -2,20 +2,26 @@ import { useEffect, useState } from 'react';
 
 import * as api from '../api';
 import { useDebouncedValue } from '../hooks';
-import type { DishType, MealOut, PlanRecipe } from '../types';
+import type { DishType, MealOut, WeekPlanOut } from '../types';
 import { photoFor } from '../ui';
 import { Modal } from './Modal';
+import { SwapDaysList } from './SwapDaysList';
 
 interface Props {
   meal: MealOut;
   /** Jour français en minuscules (« mardi ») pour le titre. */
   dayLabel: string;
+  /** La semaine affichée — l'échange de jours a besoin des autres dîners. */
+  plan: WeekPlanOut;
+  todayIso: string;
   onClose: () => void;
   /** Le plat est changé côté serveur (tup J+1 recalé) — le parent refetch le plan. */
   onChanged: () => void;
+  /** Échange de jours : le serveur renvoie la semaine entière, déjà à jour. */
+  onSwapped: (plan: WeekPlanOut) => void;
 }
 
-/** Forme commune aux suggestions du planning et aux cartes de la bibliothèque. */
+/** Carte réduite d'un plat de la bibliothèque. */
 interface AltItem {
   id: number;
   title: string;
@@ -57,14 +63,29 @@ function AltRow({ item, busy, onChoose }: { item: AltItem; busy: boolean; onChoo
   );
 }
 
-/** Popin « ✏️ Modifier » d'un repas planifié : 4 présélections du serveur +
-    « Voir plus » qui déplie la bibliothèque des plats (recherche débouncée). */
-export function ChangeMealModal({ meal, dayLabel, onClose, onChanged }: Props) {
+/** Popin « ✏️ Modifier » d'un repas planifié. Deux gestes, une seule liste à
+    l'écran à la fois : échanger le menu avec un autre jour de la semaine, ou
+    déplier la bibliothèque des plats (recherche débouncée).
+    Un jour passé ne change plus de plat (409 serveur) : seul l'échange reste. */
+export function ChangeMealModal({
+  meal,
+  dayLabel,
+  plan,
+  todayIso,
+  onClose,
+  onChanged,
+  onSwapped,
+}: Props) {
   const isMidi = meal.meal_type === 'leftover_lunch';
+  const isPast = meal.date < todayIso;
+  // Le serveur ne permute que des dîners, et il en faut deux.
+  const swappable =
+    !isMidi && plan.meals.filter((m) => m.meal_type === 'dinner').length > 1;
+  const canPickDish = !isPast;
 
-  const [suggestions, setSuggestions] = useState<PlanRecipe[] | null>(null);
-  const [suggestionsError, setSuggestionsError] = useState(false);
-  const [browseOpen, setBrowseOpen] = useState(false);
+  // Sans échange à proposer (un midi), la bibliothèque est le seul geste : on
+  // l'ouvre d'emblée plutôt que de faire cliquer sur un bouton unique.
+  const [browseOpen, setBrowseOpen] = useState(canPickDish && !swappable);
   const [query, setQuery] = useState('');
   const [library, setLibrary] = useState<AltItem[] | null>(null);
   const [libraryError, setLibraryError] = useState(false);
@@ -72,24 +93,6 @@ export function ChangeMealModal({ meal, dayLabel, onClose, onChanged }: Props) {
   const [errorMsg, setErrorMsg] = useState('');
 
   const debouncedQuery = useDebouncedValue(query.trim(), 250);
-
-  useEffect(() => {
-    let cancelled = false;
-    api
-      .getMealSuggestions(meal.id)
-      .then((items) => {
-        if (!cancelled) setSuggestions(items);
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setSuggestions([]);
-          setSuggestionsError(true);
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [meal.id]);
 
   // Bibliothèque (dépliée à la demande) — un dîner ne peut être qu'un plat ;
   // un tup dédié accepte aussi les entrées (salades…), comme côté serveur.
@@ -146,46 +149,49 @@ export function ChangeMealModal({ meal, dayLabel, onClose, onChanged }: Props) {
       });
   };
 
+  // Court : sur mobile chaque ligne de texte repousse la liste hors de l'écran.
+  let hint: string;
+  if (isMidi) {
+    hint = 'Choisis le tup du midi — froid ou vite réchauffé, c’est parfait.';
+  } else if (isPast) {
+    hint = 'Le plat d’un jour passé ne se change plus, mais son menu s’échange encore.';
+  } else {
+    hint =
+      'Échange le menu avec un autre jour, ou pioche un autre plat dans la bibliothèque. Le déjeuner du lendemain se recale dans les deux cas.';
+  }
+
   return (
-    <Modal title={`Modifier le ${isMidi ? 'midi' : 'dîner'} de ${dayLabel}`} onClose={onClose}>
-      <p className="hint">
-        Popote propose des plats qui respectent les mêmes contraintes (profils, équilibre de la
-        semaine, stocks).{' '}
-        {isMidi
-          ? 'Choisis le tup du midi — froid ou vite réchauffé, c’est parfait.'
-          : 'Choisis-en un — le déjeuner du lendemain se recale (si le nouveau plat ne laisse pas de restes, une ligne « Tup à choisir » apparaît demain midi).'}
-      </p>
+    <Modal title={`Modifier le ${isMidi ? 'midi' : 'dîner'} de ${dayLabel}`} onClose={onClose} sheet>
+      {/* Masqué dès que la bibliothèque est dépliée : sur mobile ce paragraphe
+          lui mange la moitié de l'écran. */}
+      {(!browseOpen || !swappable) && <p className="hint">{hint}</p>}
 
-      {/* Présélections masquées dès qu'on déplie la bibliothèque : on ne garde
-          qu'une seule liste de plats à l'écran à la fois. */}
-      {!browseOpen && suggestions == null && (
-        <div className="gen-state">
-          <div className="spinner" />
-          <div className="faint">Popote présélectionne des plats…</div>
-        </div>
-      )}
-      {!browseOpen && suggestions != null && suggestions.length === 0 && (
-        <p className="faint" style={{ fontSize: 13 }}>
-          {suggestionsError
-            ? 'Impossible de charger les présélections — la bibliothèque reste disponible ci-dessous.'
-            : 'Pas de présélection disponible — pioche directement dans la bibliothèque.'}
-        </p>
-      )}
-      {!browseOpen && suggestions != null && suggestions.length > 0 && (
-        <div className="grid" style={{ gap: 11 }}>
-          {suggestions.map((r) => (
-            <AltRow key={r.id} item={r} busy={busy} onChoose={() => choose(r.id)} />
-          ))}
+      {/* Une seule liste à l'écran à la fois : l'échange s'efface au profit
+          de la bibliothèque. */}
+      {!browseOpen && swappable && (
+        <div className="field">
+          <label>Échanger avec un autre jour</label>
+          <SwapDaysList
+            meal={meal}
+            plan={plan}
+            todayIso={todayIso}
+            onSwapped={(updated) => {
+              onSwapped(updated);
+              onClose();
+            }}
+          />
         </div>
       )}
 
-      <button
-        className="btn"
-        style={{ width: '100%', justifyContent: 'center', marginTop: 2 }}
-        onClick={() => setBrowseOpen((v) => !v)}
-      >
-        {browseOpen ? '▲ Masquer la bibliothèque' : '🔍 Voir plus de plats de la bibliothèque'}
-      </button>
+      {canPickDish && swappable && (
+        <button
+          className="btn"
+          style={{ width: '100%', justifyContent: 'center', marginTop: 2 }}
+          onClick={() => setBrowseOpen((v) => !v)}
+        >
+          {browseOpen ? '▲ Masquer la bibliothèque' : '🔍 Choisir un autre plat dans la bibliothèque'}
+        </button>
+      )}
 
       {browseOpen && (
         <>
@@ -213,7 +219,7 @@ export function ChangeMealModal({ meal, dayLabel, onClose, onChanged }: Props) {
               </>
             )}
           </p>
-          <div className="grid" style={{ gap: 9, maxHeight: 340, overflow: 'auto' }}>
+          <div className="pick-list">
             {library == null && (
               <div className="gen-state">
                 <div className="spinner" />

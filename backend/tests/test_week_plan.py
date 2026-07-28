@@ -295,6 +295,67 @@ def test_change_meal_guards(client, db, pool):
     )
 
 
+def _by_day(resp):
+    return {(m["day"], m["meal_type"]): m for m in resp.json()["meals"]}
+
+
+def test_swap_dinners_moves_menu_and_recales_tups(client, db, api_plan, pool):
+    monday = _meal(db, api_plan, "monday")  # pool[0] batch → pas de tup mardi
+    tuesday = _meal(db, api_plan, "tuesday")  # pool[1] non batch → tup mercredi
+    resp = client.post(f"/api/plans/meals/{monday.id}/swap", json={"with_meal_id": tuesday.id})
+    assert resp.status_code == 200
+    meals = _by_day(resp)
+    assert meals[("monday", "dinner")]["recipe"]["id"] == pool[1].id
+    assert meals[("tuesday", "dinner")]["recipe"]["id"] == pool[0].id
+    # La stratégie restes suit son plat : le non-batch part lundi → tup mardi,
+    # le batch arrive mardi → la ligne tup de mercredi tombe.
+    assert meals[("monday", "dinner")]["leftover_role"] is None
+    assert meals[("tuesday", "dinner")]["leftover_role"] == "makes_leftovers"
+    assert meals[("tuesday", "leftover_lunch")]["recipe"] is None  # tup à choisir
+    assert meals[("tuesday", "leftover_lunch")]["source_meal_id"] == monday.id
+    assert ("wednesday", "leftover_lunch") not in meals
+    # L'argument du moteur est attaché au plat, pas au jour.
+    assert meals[("monday", "dinner")]["why"] == "pour tuesday"
+    assert meals[("tuesday", "dinner")]["why"] == "pour monday"
+
+
+def test_swap_allowed_on_past_days(client, db, pool):
+    """✏️ Modifier est bloqué au passé (409) ; l'échange non — on inverse deux
+    jours pour refléter ce qui a vraiment été cuisiné."""
+    past_start = wp.next_monday() - dt.timedelta(days=21)
+    plan = wp.run_week_plan(db, start_date=past_start, client=_fake_for(pool, pool[7].id))
+    monday = _meal(db, plan, "monday")  # pool[0] et pool[3] sont batch tous les
+    thursday = _meal(db, plan, "thursday")  # deux : aucun tup ne bouge ici
+    client.post(f"/api/plans/meals/{monday.id}/free", json={"reason": "restaurant"})
+
+    resp = client.post(f"/api/plans/meals/{monday.id}/swap", json={"with_meal_id": thursday.id})
+    assert resp.status_code == 200
+    meals = _by_day(resp)
+    assert meals[("thursday", "dinner")]["freed"] is True  # l'état « libéré » suit le menu
+    assert meals[("thursday", "dinner")]["freed_reason"] == "restaurant"
+    assert meals[("monday", "dinner")]["freed"] is False
+    assert meals[("monday", "dinner")]["recipe"]["id"] == pool[3].id
+
+
+def test_swap_guards(client, db, api_plan, pool):
+    monday = _meal(db, api_plan, "monday")
+    lunch = _meal(db, api_plan, "wednesday", MealType.leftover_lunch)
+
+    def swap(target_id):
+        return client.post(
+            f"/api/plans/meals/{monday.id}/swap", json={"with_meal_id": target_id}
+        ).status_code
+
+    assert swap(monday.id) == 422  # le même jour
+    assert swap(lunch.id) == 422  # un midi ne s'échange pas
+    assert swap(999999) == 404
+
+    other_week = wp.run_week_plan(
+        db, start_date=NEXT_MONDAY - dt.timedelta(days=7), client=_fake_for(pool, pool[7].id)
+    )
+    assert swap(_meal(db, other_week, "monday").id) == 422  # d'une semaine à l'autre
+
+
 def test_free_and_unfree_meal(client, db, api_plan):
     meal = _meal(db, api_plan, "thursday")
     resp = client.post(

@@ -6,11 +6,14 @@ interface Props {
   title: string;
   onClose: () => void;
   maxWidth?: number;
+  /** Popin à listes longues : sur mobile elle prend toute la hauteur de l'écran
+      et devient la zone de défilement (cf. `.as-sheet` dans styles.css). */
+  sheet?: boolean;
   children: ReactNode;
 }
 
 /** Popin générique : fermeture par ✕, clic hors de la boîte ou touche Escape. */
-export function Modal({ title, onClose, maxWidth, children }: Props) {
+export function Modal({ title, onClose, maxWidth, sheet = false, children }: Props) {
   const titleId = useId();
   const overlayRef = useRef<HTMLDivElement | null>(null);
 
@@ -83,7 +86,7 @@ export function Modal({ title, onClose, maxWidth, children }: Props) {
   return createPortal(
     <div
       ref={overlayRef}
-      className="overlay open"
+      className={sheet ? 'overlay open as-sheet' : 'overlay open'}
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}
@@ -91,7 +94,10 @@ export function Modal({ title, onClose, maxWidth, children }: Props) {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="modal" style={maxWidth != null ? { maxWidth } : undefined}>
+      <div
+        className={sheet ? 'modal as-sheet' : 'modal'}
+        style={maxWidth != null ? { maxWidth } : undefined}
+      >
         <div className="modal-head">
           <h3 id={titleId}>{title}</h3>
           <button className="x" aria-label="Fermer" onClick={onClose}>
