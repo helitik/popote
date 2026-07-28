@@ -161,7 +161,13 @@ def resolve_adaptation(
     present_ids: list[int],
     servings: int,
 ) -> AdaptResolution:
-    """`recipe` chargé avec ingredients/steps/adaptations ; `members` = tout le foyer."""
+    """`recipe` chargé avec ingredients/steps/adaptations ; `members` = tout le foyer.
+
+    `present_ids` vide est un choix valide (« personne / aucune adaptation ») :
+    aucune adaptation appliquée — ni membre, ni foyer — et la résolution reste
+    `ok`, la recette d'origine étant cuisinable telle quelle (portions mises à
+    l'échelle, astuces du foyer conservées).
+    """
     by_id = {m.id: m for m in members}
     present = [by_id[mid] for mid in present_ids if mid in by_id]
     member_adaptations = {
@@ -196,7 +202,9 @@ def resolve_adaptation(
         if m.id in member_adaptations
         and member_adaptations[m.id].suitability != Suitability.not_ok
     ]
-    if household_adaptation is not None:
+    # L'adaptation « foyer » est un compromis construit à partir des profils :
+    # personne de coché = aucune adaptation, elle ne s'applique donc pas non plus.
+    if household_adaptation is not None and present:
         picked.append((household_adaptation, "foyer"))
 
     substitutions = _merge_substitutions(picked)
@@ -268,7 +276,7 @@ def resolve_adaptation(
         base_servings=recipe.base_servings,
         servings=servings,
         factor=round(factor, 4),
-        ok=not refusals and bool(present),
+        ok=not refusals,
         refusals=refusals,
         member_verdicts=verdicts,
         household_suitability=household_adaptation.suitability.value

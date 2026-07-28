@@ -16,7 +16,9 @@ interface Props {
   recipeId: number;
   title: string;
   members: Member[];
-  /** Sélection à restaurer (retour depuis le mode cuisine). */
+  /** Liste des membres chargée (une liste vide est alors un foyer sans membre). */
+  membersReady: boolean;
+  /** Sélection à restaurer (retour depuis le mode cuisine) ; `memberIds` peut être vide. */
   initial?: { memberIds: number[]; servings: number };
   onBack: () => void;
   onCook: (resolution: AdaptResolution) => void;
@@ -46,21 +48,13 @@ function sourceColor(source: string, members: Member[]): string {
 }
 
 /** Une substitution : repliée par défaut, la raison complète s'affiche au clic. */
-function SubRow({
-  sub,
-  members,
-  off,
-}: {
-  sub: AdaptSubstitution;
-  members: Member[];
-  off: boolean;
-}) {
+function SubRow({ sub, members }: { sub: AdaptSubstitution; members: Member[] }) {
   const [open, setOpen] = useState(false);
   const from = sub.from_label && sub.from_label !== '—' ? sub.from_label : null;
   const toggle = () => setOpen((o) => !o);
   return (
     <div
-      className={`subrow${off ? ' off' : ''}`}
+      className="subrow"
       role="button"
       tabIndex={0}
       aria-expanded={open}
@@ -108,7 +102,15 @@ function SubRow({
   );
 }
 
-export function AdapterScreen({ recipeId, title, members, initial, onBack, onCook }: Props) {
+export function AdapterScreen({
+  recipeId,
+  title,
+  members,
+  membersReady,
+  initial,
+  onBack,
+  onCook,
+}: Props) {
   const [present, setPresent] = useState<number[]>(
     () => initial?.memberIds ?? members.map((m) => m.id),
   );
@@ -134,22 +136,22 @@ export function AdapterScreen({ recipeId, title, members, initial, onBack, onCoo
   }, []);
 
   // À chaque changement (membres cochés, portions) → résolution, débouncée.
+  // `null` tant que la liste des membres n'est pas arrivée : la sélection par
+  // défaut n'est pas encore la bonne (sauf sélection explicite de l'utilisateur).
   const key = useDebouncedValue(
-    `${[...present].sort((a, b) => a - b).join(',')}|${servings}`,
+    membersReady || touched.current
+      ? `${[...present].sort((a, b) => a - b).join(',')}|${servings}`
+      : null,
     250,
   );
   useEffect(() => {
+    if (key == null) return;
     const [ids = '', sv = ''] = key.split('|');
-    if (!ids) {
-      // personne de coché : pas d'appel
-      setLoading(false);
-      return;
-    }
     let cancelled = false;
     setLoading(true);
     setError(false);
     api
-      .adaptRecipe(recipeId, ids.split(',').map(Number), Number(sv))
+      .adaptRecipe(recipeId, ids ? ids.split(',').map(Number) : [], Number(sv))
       .then((r) => {
         if (!cancelled) setRes(r);
       })
@@ -186,7 +188,8 @@ export function AdapterScreen({ recipeId, title, members, initial, onBack, onCoo
     res.ok &&
     res.member_verdicts.length > 0 &&
     res.member_verdicts.every((v) => v.suitability === 'ok' || v.suitability === 'adaptable');
-  const canCook = res != null && res.ok && !nobody && !loading && !error;
+  // Personne de coché est un choix valide : on cuisine la recette d'origine.
+  const canCook = res != null && res.ok && !loading && !error;
 
   return (
     <section className="screen active" id="adapter">
@@ -200,8 +203,8 @@ export function AdapterScreen({ recipeId, title, members, initial, onBack, onCoo
           <div className="eyebrow">✨ Adaptation · une recette, tout le foyer</div>
           <h1>{res?.title ?? title}</h1>
           <p className="sub">
-            Coche qui mange ce soir. Popote adapte la recette, trace chaque changement, et un
-            contrôle de sécurité valide le résultat.
+            Coche qui mange ce soir — ou personne pour cuisiner la recette d’origine. Popote adapte
+            la recette, trace chaque changement, et un contrôle de sécurité valide le résultat.
           </p>
         </div>
       </div>
@@ -268,16 +271,18 @@ export function AdapterScreen({ recipeId, title, members, initial, onBack, onCoo
 
         <div className="subs">
           {res?.substitutions.map((sub, i) => (
-            <SubRow key={`${sub.to_label}-${i}`} sub={sub} members={members} off={nobody} />
+            <SubRow key={`${sub.to_label}-${i}`} sub={sub} members={members} />
           ))}
           {res != null && res.substitutions.length === 0 && (
             <p className="faint" style={{ padding: '14px 18px', fontSize: 13 }}>
-              Aucune substitution nécessaire — la recette convient telle quelle.
+              {nobody
+                ? 'Personne de coché — recette d’origine, aucune substitution.'
+                : 'Aucune substitution nécessaire — la recette convient telle quelle.'}
             </p>
           )}
           {res == null && !error && (
             <p className="faint" style={{ padding: '14px 18px', fontSize: 13 }}>
-              {nobody ? 'Coche au moins une personne pour adapter la recette.' : 'Adaptation…'}
+              Adaptation…
             </p>
           )}
         </div>
@@ -337,8 +342,8 @@ export function AdapterScreen({ recipeId, title, members, initial, onBack, onCoo
               Résultat
             </div>
             <div className="adeq-row">
-              {nobody ? (
-                <span className="chip neutral">Coche au moins une personne</span>
+              {res != null && nobody ? (
+                <span className="chip neutral">Sans adaptation · recette d’origine</span>
               ) : res == null ? (
                 <span className="chip neutral">…</span>
               ) : (

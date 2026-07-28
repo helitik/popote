@@ -575,7 +575,7 @@ def reject_recipe(
 @router.get("/recipes/{recipe_id}/adapt", response_model=AdaptResolution)
 def adapt_recipe(
     recipe_id: int,
-    member_ids: list[int] = Query(min_length=1),
+    member_ids: list[int] = Query(default_factory=list),
     servings: int = Query(default=2, ge=1, le=16),
     db: Session = Depends(get_db),
 ):
@@ -583,6 +583,8 @@ def adapt_recipe(
 
     Aucun appel LLM : union des substitutions des présents (`safety` prime en
     conflit), prorata des quantités, refus clair si un présent est `not_ok`.
+    Liste vide = personne de coché : aucune adaptation appliquée, recette
+    d'origine (portions mises à l'échelle), toujours cuisinable.
     """
     recipe = _load_recipe(db, recipe_id)
     members = load_members(db)

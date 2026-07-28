@@ -493,10 +493,9 @@ textarea.addbrief { min-height: 108px; resize: vertical; line-height: 1.5; }
 
 .subs { display: grid; gap: 0; }
 /* Chaque substitution est repliée par défaut — la raison complète s'affiche au clic. */
-.subrow { display: grid; grid-template-columns: 26px 1fr; gap: 12px; padding: 15px 18px; border-top: 1px solid var(--line); cursor: pointer; transition: opacity .2s, filter .2s, background .14s; }
+.subrow { display: grid; grid-template-columns: 26px 1fr; gap: 12px; padding: 15px 18px; border-top: 1px solid var(--line); cursor: pointer; transition: background .14s; }
 .subrow:first-child { border-top: 0; }
 .subrow:hover { background: var(--surface-2); }
-.subrow.off { opacity: .32; filter: grayscale(1); }
 .subrow .ic { width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; font-size: 14px; flex: none; }
 .subrow .ic.safety { background: var(--bad-soft); }
 .subrow .ic.nutrition { background: var(--accent-soft); }

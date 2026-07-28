@@ -115,7 +115,8 @@ export function CookScreen({ resolution, loading, onServings, onBack, onExit }: 
   const total = steps.length;
   const done = doneSteps.size;
   const pct = total > 0 ? Math.round((done / total) * 100) : 0;
-  const names = resolution.member_verdicts.map((v) => v.name).join(' · ') || 'le foyer';
+  // Personne de coché à l'adaptation : rien n'a été adapté, on le dit tel quel.
+  const names = resolution.member_verdicts.map((v) => v.name).join(' · ');
   // Sans portions de base, le prorata est impossible : on n'affiche ni le
   // nombre de portions ni le stepper (les quantités ne bougeraient pas).
   const scalable = resolution.base_servings != null;
@@ -174,7 +175,7 @@ export function CookScreen({ resolution, loading, onServings, onBack, onExit }: 
           <div className="eyebrow">👨‍🍳 Mode cuisine · pas à pas</div>
           <h1>{resolution.title}</h1>
           <p className="sub">
-            Adaptée pour {names}
+            {names ? <>Adaptée pour {names}</> : <>Recette d’origine · sans adaptation</>}
             {scalable && <> · {plural(resolution.servings, 'portion')}</>}
           </p>
         </div>

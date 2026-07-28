@@ -225,6 +225,48 @@ def test_member_without_adaptation_reported_missing(db, adapt_setup):
         db.commit()
 
 
+def test_nobody_present_keeps_recipe_cookable(db, adapt_setup):
+    """Personne de coché = « aucune adaptation » : recette d'origine, cuisinable."""
+    # L'adaptation du foyer porte ici une substitution : elle ne doit pas non
+    # plus s'appliquer sans personne à table.
+    household = db.scalars(
+        select(Adaptation).where(
+            Adaptation.recipe_id == adapt_setup["recipe_id"],
+            Adaptation.scope == AdaptationScope.household,
+        )
+    ).one()
+    household.substitutions = [
+        {
+            "from": "miel",
+            "to": "sirop d'érable",
+            "reason": "Le foyer préfère l'érable.",
+            "category": "taste",
+        }
+    ]
+    db.commit()
+
+    r = _resolve(db, adapt_setup, [], servings=4)
+
+    assert r.ok is True  # rien à refuser : le bouton « passer en cuisine » reste actif
+    assert r.member_verdicts == []
+    assert r.refusals == []
+    assert r.missing_members == []
+    # Aucune adaptation appliquée — pas même celle du foyer (bâtie sur les profils).
+    assert r.substitutions == []
+    assert r.warnings == []
+    assert all(i.substitution is None for i in r.ingredients)
+    # Les alertes sécurité liées aux états des présents disparaissent…
+    assert all(s.safety_alert is None for s in r.steps)
+    # …et les étapes reprennent le texte d'origine, portions mises à l'échelle.
+    assert all(s.modified is False for s in r.steps)
+    assert r.factor == 1.0
+
+    # Dès qu'une personne est cochée, l'adaptation du foyer s'applique de nouveau.
+    with_someone = _resolve(db, adapt_setup, [adapt_setup["b"].id], servings=4)
+    assert "foyer" in [s for sub in with_someone.substitutions for s in sub.sources]
+    assert with_someone.warnings == ["Se congèle bien en portions."]
+
+
 def test_adapt_endpoint(client, db, adapt_setup):
     a, b = adapt_setup["a"], adapt_setup["b"]
     resp = client.get(
@@ -242,3 +284,13 @@ def test_adapt_endpoint(client, db, adapt_setup):
         params={"member_ids": [99999]},
     )
     assert resp.status_code == 422
+
+    # Sans `member_ids` : recette d'origine, résolution valide (pas de 422).
+    resp = client.get(
+        f"/api/recipes/{adapt_setup['recipe_id']}/adapt", params={"servings": 4}
+    )
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert body["ok"] is True
+    assert body["member_verdicts"] == []
+    assert body["substitutions"] == []

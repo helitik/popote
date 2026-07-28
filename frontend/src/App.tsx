@@ -58,7 +58,8 @@ function CookRoute({
   const [error, setError] = useState(false);
   const [loading, setLoading] = useState(false);
   const idsKey = memberIds.join(',');
-  const derivable = memberIds.length > 0 && Number.isFinite(servings) && servings > 0;
+  // Une liste vide est dérivable : c'est le choix « personne / recette d'origine ».
+  const derivable = Number.isFinite(servings) && servings > 0;
 
   useEffect(() => {
     if (stateResolution) {
@@ -73,7 +74,7 @@ function CookRoute({
     setError(false);
     setLoading(true);
     api
-      .adaptRecipe(recipeId, idsKey.split(',').map(Number), servings)
+      .adaptRecipe(recipeId, idsKey ? idsKey.split(',').map(Number) : [], servings)
       .then((r) => {
         if (!cancelled) {
           setRes(r);
@@ -136,6 +137,9 @@ export default function App() {
 
   // Données partagées entre écrans (membres, appareils, foyer).
   const [members, setMembers] = useState<Member[]>([]);
+  // Liste des membres reçue (même vide) : l'écran Adapter sait alors que sa
+  // sélection par défaut « tout le foyer » est complète.
+  const [membersReady, setMembersReady] = useState(false);
   const [equipment, setEquipment] = useState<HouseholdEquipment[]>([]);
   const [household, setHousehold] = useState<Household | null>(null);
   // Idées en attente de décision — pastille de l'onglet Propositions.
@@ -144,7 +148,11 @@ export default function App() {
 
   useEffect(() => {
     api.onNetworkChange(setNetDown);
-    api.listMembers().then(setMembers).catch(() => {});
+    api
+      .listMembers()
+      .then(setMembers)
+      .catch(() => {})
+      .finally(() => setMembersReady(true));
     api.listEquipment().then(setEquipment).catch(() => {});
     api.getHousehold().then(setHousehold).catch(() => {});
     api
@@ -188,14 +196,17 @@ export default function App() {
       : tab;
 
   // Sélection « qui mange + portions » du sous-flux, portée par l'URL.
+  // `membres` vide mais présent = choix explicite « personne » (recette d'origine) ;
+  // absent = pas encore de choix, l'adaptation part sur tout le foyer.
   const params = new URLSearchParams(location.search);
-  const memberIds = (params.get('membres') ?? '')
+  const membres = params.get('membres');
+  const memberIds = (membres ?? '')
     .split(',')
     .map(Number)
     .filter((n) => Number.isFinite(n) && n > 0);
   const servings = Number(params.get('portions'));
   const subSelection =
-    memberIds.length > 0 && Number.isFinite(servings) && servings > 0
+    membres != null && Number.isFinite(servings) && servings > 0
       ? { memberIds, servings }
       : undefined;
   // Titre passé au vol par la fiche (évite un flash) — perdu au rechargement,
@@ -330,6 +341,7 @@ export default function App() {
             recipeId={recipeId}
             title={navTitle}
             members={members}
+            membersReady={membersReady}
             initial={subSelection}
             onBack={() => navigate(`/recettes/${recipeId}`)}
             onCook={goCook}
